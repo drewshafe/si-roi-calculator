@@ -2175,8 +2175,6 @@
 
   // ShipInsure's default look (before any link / cloud / preset) — for "Reset to default look".
   const STOCK = JSON.parse(JSON.stringify(cbSnapshot()));
-  // The stock layout is ShipInsure's default ("11/18/26" preset), shared with the calcs via cb-layout.js.
-  if (window.SICB && SICB.DEFAULT) { const _D = SICB.DEFAULT; ['layout', 'blocks', 'inputs', 'display'].forEach(k => { if (_D[k] != null) STOCK[k] = _D[k]; }); }
   (async function initFromQuery(){
     const q = new URLSearchParams(location.search);
     const id = q.get('id');
@@ -2384,9 +2382,8 @@
   (function applyDefaultPreset() {
     const q = new URLSearchParams(location.search);
     if (q.get('id') || q.get('base')) return;
-    const n = getDefault();
-    const p = n ? getPresets().find(x => same(x.name, n)) : null;
-    if (!p) { cbRestore(JSON.parse(JSON.stringify(STOCK)), false); return; }   // no ★ preset: ShipInsure's default layout
+    const n = getDefault(); if (!n) return;
+    const p = getPresets().find(x => same(x.name, n)); if (!p) return;
     _prPick = p.name; cbRestore(p, !!p.branding);
   })();
 

@@ -3155,8 +3155,7 @@
             // URLSearchParams.get() already URL-decodes once; a second decodeURIComponent
             // would throw on literal % in values (e.g. gradient "0%, 60%, 100%") and abort.
             try { const raw = urlPs.get('bld'); if (raw) cfg = JSON.parse(raw); } catch (e) { return; }
-            // No build on the link: still lay it out in ShipInsure's default layout (cb-layout.js).
-            if (!cfg) { if (window.SICB) { try { window.SICB.apply(null); } catch (e) {} } return; }
+            if (!cfg) return;
             window._siBuildCfg = cfg;   // mobile.js mirrors the live build
             const b = cfg.branding || {};
             if (b.font) {
