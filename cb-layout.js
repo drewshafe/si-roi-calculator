@@ -512,9 +512,26 @@
 
   // ── Apply ─────────────────────────────────────────────────────────────────────────────────
   let CFG = null, LAST = null;
+  // ShipInsure's default layout ("11/18/26" preset, layout only, no branding). Any build without
+  // its own results layout / merchant inputs gets these, so the rep calc, the merchant link and a
+  // fresh Custom Build all start from the same look. Branding is never added here.
+  const DEFAULT = {"branding":null,"layout":[{"k":"banner","v":true,"style":{"dim":60},"place":"header"},{"k":"metrics","v":true},{"k":"hero","v":true,"style":{},"theme":"liquid"},{"k":"upfront","v":true,"style":{"size":"l","shadow":"strong","labelSize":"l","pad":8,"bw":"2","radius":0,"mb":0},"theme":"liquid","useCompact":true},{"k":"cards","v":true},{"k":"cost","v":true},{"k":"returns","v":true},{"k":"cashback","v":true},{"k":"breakdown","v":true},{"k":"billing","v":true},{"k":"copylink","v":true},{"k":"pdf","v":true}],"blocks":[],"inputs":{"pos":"left","width":"normal","ordered":false,"fields":[{"k":"orders","v":true},{"k":"aov","v":true},{"k":"claims","v":true},{"k":"premium","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"}},{"k":"attach","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"},"label":"Take Rate %"},{"k":"share","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"}}],"extras":{"fields":[{"k":"cogs","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"COGS"},{"k":"aship","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"Avg Shipping"},{"k":"cs","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"CS Cost / Ticket"}],"style":{}},"returns":{"fields":[{"k":"rr","v":true},{"k":"arc","v":true},{"k":"rpc","v":true}]}},"display":{"phone":"","embed":""}};
+  function withDefault(cfg) {
+    const D = JSON.parse(JSON.stringify(DEFAULT));
+    if (!cfg || typeof cfg !== 'object') return D;
+    const out = Object.assign({}, cfg);
+    if (!(Array.isArray(out.layout) && out.layout.length)) out.layout = D.layout;
+    if (!out.inputs) out.inputs = D.inputs;
+    if (!Array.isArray(out.blocks)) out.blocks = D.blocks;
+    if (!out.display) out.display = D.display;
+    return out;
+  }
+
   function apply(cfg) {
     const P = page(); if (!P) return;
-    CFG = cfg || null;
+    const own = cfg || null;                             // the page's own build (what links carry)
+    cfg = withDefault(own);
+    CFG = cfg;
     let base = document.getElementById('cbx-base-css');
     if (!base) { base = document.createElement('style'); base.id = 'cbx-base-css'; base.textContent = baseCss(P); document.head.appendChild(base); }
     let st = document.getElementById('cbx-css');
@@ -524,7 +541,7 @@
     watchDensity(P);
     if (!cfg) { st.textContent = ''; afterLayout(); syncPlates(); return; }
     const b = cfg.branding || {};
-    window._siBuildCfg = cfg;                            // mobile.js mirrors the live build
+    window._siBuildCfg = own;                            // mobile.js mirrors the live build (the default is added by SICB.withDefault)
     PERIOD = b.periodText !== 0;
     watchView();
     const N = P.root + ':not(.density-compact)';
@@ -1463,5 +1480,5 @@
     else if (d.siCBx === 'edit') { try { setEdit(!!d.on, d.sel || null); } catch (x) {} }
   });
 
-  window.SICB = { apply, setEdit, FIELDS, EXTRAS, RETURNS, BLOCKS, PILLS, normLayout, normInputs, get cfg() { return CFG; } };
+  window.SICB = { apply, setEdit, withDefault, get DEFAULT() { return JSON.parse(JSON.stringify(DEFAULT)); }, FIELDS, EXTRAS, RETURNS, BLOCKS, PILLS, normLayout, normInputs, get cfg() { return CFG; } };
 })();
