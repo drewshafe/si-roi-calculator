@@ -1463,5 +1463,9 @@
     else if (d.siCBx === 'edit') { try { setEdit(!!d.on, d.sel || null); } catch (x) {} }
   });
 
-  window.SICB = { apply, setEdit, FIELDS, EXTRAS, RETURNS, BLOCKS, PILLS, normLayout, normInputs, get cfg() { return CFG; } };
+  // ShipInsure's default layout for NEW calcs ("11/18/26" preset: layout only, no branding).
+  // Only used where a calc is being created (fresh rep calc, fresh Custom Build, a new folder look,
+  // links marked lay=d). Never applied to a build or saved calc that exists already.
+  const DEFAULT = {"branding":null,"layout":[{"k":"banner","v":true,"style":{"dim":60},"place":"header"},{"k":"metrics","v":true},{"k":"hero","v":true,"style":{},"theme":"liquid"},{"k":"upfront","v":true,"style":{"size":"l","shadow":"strong","labelSize":"l","pad":8,"bw":"2","radius":0,"mb":0},"theme":"liquid","useCompact":true},{"k":"cards","v":true},{"k":"cost","v":true},{"k":"returns","v":true},{"k":"cashback","v":true},{"k":"breakdown","v":true},{"k":"billing","v":true},{"k":"copylink","v":true},{"k":"pdf","v":true}],"blocks":[],"inputs":{"pos":"left","width":"normal","ordered":false,"fields":[{"k":"orders","v":true},{"k":"aov","v":true},{"k":"claims","v":true},{"k":"premium","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"}},{"k":"attach","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"},"label":"Take Rate %"},{"k":"share","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"}}],"extras":{"fields":[{"k":"cogs","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"COGS"},{"k":"aship","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"Avg Shipping"},{"k":"cs","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"CS Cost / Ticket"}],"style":{}},"returns":{"fields":[{"k":"rr","v":true},{"k":"arc","v":true},{"k":"rpc","v":true}]}},"display":{"phone":"","embed":""}};
+  window.SICB = { get DEFAULT() { return JSON.parse(JSON.stringify(DEFAULT)); }, apply, setEdit, FIELDS, EXTRAS, RETURNS, BLOCKS, PILLS, normLayout, normInputs, get cfg() { return CFG; } };
 })();

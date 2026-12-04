@@ -4408,6 +4408,8 @@
                     params.set('bld', JSON.stringify(bc));
                 } catch (e) {}
             }
+            // A new calc's links say "default layout" (lay=d) instead of carrying it, so a folder look wins.
+            if (window._siNewLayout && !params.get('bld')) params.set('lay', 'd'); else params.delete('lay');
             const lg = window._siBuildLogo || '';
             if (!/^data:image\//.test(lg)) return '';
             try { return '#cbimg=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify({ logo: lg }))))); } catch (e) { return ''; }
@@ -5139,7 +5141,12 @@
             // Layout + styles from the build (cb-layout.js): merchant input section + per-field
             // order / width / style / hide, inputs column position, results block order / width /
             // style / hide, text blocks, header. Same engine the merchant proposal uses.
-            if (window.SICB) { try { window.SICB.apply(cfg && (cfg.branding || cfg.layout || cfg.inputs) ? cfg : null); } catch (e) { console.warn('[SI] build layout failed:', e && e.message); } }
+            // A new calc (opened fresh, or from a lay=d link) with no build of its own shows the default
+            // layout. Display only: _siBuildCfg stays empty so a folder's saved look still wins.
+            const _own = cfg && (cfg.branding || cfg.layout || cfg.inputs) ? cfg : null;
+            const _lay = !_own && window._siNewLayout && window.SICB ? window.SICB.DEFAULT : null;
+            if (window.SICB) { try { window.SICB.apply(_own || _lay); } catch (e) { console.warn('[SI] build layout failed:', e && e.message); } }
+            if (_lay) window._siBuildCfg = cfg;
         }
         // Live branding updates from the stacked Custom Build styler (via the hub).
         window.addEventListener('message', function (e) {
@@ -5151,6 +5158,9 @@
             loadSavedValues();
             toggleProtectionPremiumVisibility();
             updateBadges();
+            // New calc = opened with no calc in the URL (no id / params / build), or from a lay=d link.
+            { const _q = new URLSearchParams(location.search);
+              window._siNewLayout = _q.get('lay') === 'd' || !['id', 'ids', 'bld', 'mname', 'orders', 'aov', 'claims', 'premium', 'attach', 'share', 'template'].some(k => _q.has(k)); }
             applyCalcBranding();
             calculate();
             updateSavedConfigsUI();

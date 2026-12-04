@@ -436,7 +436,7 @@
     }
     // The page's current Custom Build: set live by applyCustomBuild / applyCalcBranding (covers
     // the Rep Hub's stacked Custom Build editor, which posts branding without touching the URL).
-    const buildCfg = () => window._siBuildCfg || readBld();
+    const buildCfg = () => window._siBuildCfg || readBld() || ((window._siNewLayout || Q.get('lay') === 'd') && window.SICB ? window.SICB.DEFAULT : null);
     function theme() {
         const mv = $('mv'), dark = document.body.classList.contains('theme-midnight');
         mv.classList.toggle('dark', dark);
