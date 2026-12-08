@@ -5053,6 +5053,8 @@
                 const row = await SIsb.loadConfig(id);
                 const d = (row && row.data) || {};
                 window._SI_LOADED_ID = id;
+                // Which saved calc is open: the hub hands it to the Custom panel so its Save updates this row.
+                window._SI_LOADED_ROW = { id: id, kind: (row && row.kind) || '', ref: (row && row.merchant_ref) || '', merchant: (row && row.merchant) || '' };
                 let q = (d.q != null) ? d.q : '';
                 const hash = d.hash || '';
                 // Tier B: pull the merchant folder's branding so the calc loads BRANDED and
@@ -5307,6 +5309,7 @@
                 curRevShare:     (document.getElementById('curRevShare') || {}).value || '',
                 curRevBasis:     (document.getElementById('curRevBasis') || {}).value || '',
                 merchantName:    document.getElementById('merchantName').value,
+                loaded:          window._SI_LOADED_ROW || null,   // the saved calc this view opened (?id=)
                 siInputsVisible: document.getElementById('siInputsCheck').checked,
                 coverage:        _returnsCoverage,
                 returnsProvider: _returnsProvider,

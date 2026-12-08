@@ -778,8 +778,16 @@
       if (d.display && d.display.density) { if (d.display.density === 'compact' || d.display.density === 'mobile') ps.set('disp', d.display.density); else ps.delete('disp'); }
       baseParams = ps.toString() || DEFAULT_BASE;
       noteMerchant();
+      // The hub's calc has a saved scenario open: Save updates that scenario instead of making a copy.
+      // Bound once per opened scenario, and only when it's this merchant's.
+      const L = d.loaded;
+      if (L && L.id && L.id !== _cbLoadedSeen && String(L.merchant || '').trim().toLowerCase() === merchantOf(baseParams).toLowerCase()) {
+        _cbLoadedSeen = L.id;
+        _cbCloudId = L.id; _cbCloudRef = L.ref || null; _cbCloudName = String(L.merchant || '').trim(); _cbCloudKind = L.kind || '';
+      }
       if ($('baseLink')) $('baseLink').value = proposalBase() + '?' + baseParams;
       if (typeof syncDispCheckbox === 'function') syncDispCheckbox();
+      paintPvFeat();   // Preview Returns / Cashback boxes follow what's on in Coverage
       refresh(false);
     } catch (err) {}
   });
@@ -2052,6 +2060,8 @@
     return null;
   }
   let _cbCloudId = null;     // the scenario (config) being edited
+  let _cbCloudKind = '';     // …and its kind (roi | proposal), kept when it's updated
+  let _cbLoadedSeen = null;  // the hub calc's opened scenario id we last bound to
   let _cbMerchantId = null;  // the merchant folder this build belongs to
   let _cbCloudRef = null;    // the folder that scenario lives in (a scenario is only updated in its own folder)
   let _cbCloudName = '';     // …and its merchant name (scenarios saved before folders existed)
@@ -2115,7 +2125,8 @@
       // from another merchant's folder is never moved or overwritten: this saves a new one here.
       if (_cbCloudId && ((_cbCloudRef && _cbCloudRef !== mrow.id) || (!_cbCloudRef && _cbCloudName && _cbCloudName.toLowerCase() !== merchant.toLowerCase()))) _cbCloudId = null;
       const data = { q: baseParams, hash: '' };
-      const res = await SIsb.saveConfig({ id: _cbCloudId || undefined, merchant: merchant, merchant_ref: mrow.id, kind: 'proposal', title: _scenarioLabel(baseParams), data: data });
+      const res = await SIsb.saveConfig({ id: _cbCloudId || undefined, merchant: merchant, merchant_ref: mrow.id, kind: (_cbCloudId && _cbCloudKind) || 'proposal', title: _scenarioLabel(baseParams), data: data });
+      if (!_cbCloudId) _cbCloudKind = 'proposal';
       _cbCloudId = res.id; _cbCloudRef = mrow.id; _cbCloudName = merchant;
       _cbBoundKey = merchant.toLowerCase(); _cbLookFromFolder = true;
       const link = proposalBase() + '?id=' + res.id + '&t=' + res.edit_token;
@@ -2199,7 +2210,7 @@
         if (!snap) snap = d.cb || _snapFromBld(bldRaw);
         if (snap) cbRestore(snap, true);
         if (logo) { _logoImg = logo; _renderLogoThumb(); }
-        _cbCloudId = id; _cbCloudRef = row.merchant_ref || null; _cbCloudName = String(row.merchant || merchantOf(baseParams) || '').trim();
+        _cbCloudId = id; _cbCloudKind = row.kind || ''; _cbCloudRef = row.merchant_ref || null; _cbCloudName = String(row.merchant || merchantOf(baseParams) || '').trim();
         _cbLookFromFolder = !!row.merchant_ref; noteMerchant({ adopt: true });
         syncDispCheckbox();
         refresh(true);
