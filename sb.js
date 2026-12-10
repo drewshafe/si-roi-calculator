@@ -35,6 +35,22 @@
     return c.auth.signInWithOtp({ email: email, options: { shouldCreateUser: false, emailRedirectTo: location.href.split('#')[0] } });
   }
   async function signOut() { const c = await client(); return c.auth.signOut(); }
+  // The signed-in rep's id ('' signed out). Lists default to the rep's own folders and calcs;
+  // hub admins can see everyone's (Supabase allows it), so they pass { all: true } for that.
+  async function myId() {
+    const c = await client();
+    try { const { data } = await c.auth.getSession(); return (data && data.session && data.session.user && data.session.user.id) || ''; } catch (e) { return ''; }
+  }
+  // One row by its exact id through a SECURITY DEFINER function (per-rep-folders.sql), so merchant
+  // links open signed out and reps can open a teammate's link. Until that SQL runs, the old table read.
+  async function byId(fn, table, cols, id) {
+    const c = await client();
+    const r = await c.rpc(fn, { p_id: String(id) });
+    if (!r.error) { if (!r.data) throw new Error('Not found'); return r.data; }
+    const { data, error } = await c.from(table).select(cols).eq('id', id).single();
+    if (error) throw error;
+    return data;
+  }
 
   // ── Storage (logo images) ──────────────────────────────────────────────
   // Upload a data: URL to the logos bucket; return its public URL.
@@ -68,17 +84,16 @@
     return res.data;
   }
   async function loadConfig(id) {
-    const c = await client();
-    const { data, error } = await c.from('configs')
-      .select('id, merchant, merchant_ref, kind, title, data, logo_path, updated_by, updated_at').eq('id', id).single();
-    if (error) throw error;
-    return data;
+    return byId('config_get', 'configs', 'id, merchant, merchant_ref, kind, title, data, logo_path, updated_by, updated_at', id);
   }
-  async function listConfigs() {
-    const c = await client();
-    const { data, error } = await c.from('configs')
-      .select('id, merchant, merchant_ref, kind, title, logo_path, updated_by, updated_at')
+  // The rep's own calcs; { all: true } = every calc the rep may see (a hub admin: everyone's).
+  async function listConfigs(opts) {
+    const c = await client(), me = opts && opts.all ? '' : await myId();
+    let q = c.from('configs')
+      .select('id, merchant, merchant_ref, kind, title, logo_path, updated_by, updated_at, rep_id')
       .order('merchant', { ascending: true }).order('updated_at', { ascending: false });
+    if (me) q = q.eq('rep_id', me);
+    const { data, error } = await q;
     if (error) throw error;
     return data || [];
   }
@@ -100,20 +115,22 @@
     return res.data;
   }
   async function getMerchant(id) {
-    const c = await client();
-    const { data, error } = await c.from('merchants').select('id, name, bld, cb, logo_path, updated_at').eq('id', id).single();
-    if (error) throw error;
-    return data;
+    return byId('merchant_get', 'merchants', 'id, name, bld, cb, logo_path, updated_at', id);
   }
+  // The rep's own folder with that name (each rep keeps their own folders).
   async function getMerchantByName(name) {
-    const c = await client();
-    const { data, error } = await c.from('merchants').select('id, name, bld, cb, logo_path').ilike('name', name).limit(1);
+    const c = await client(), me = await myId();
+    let q = c.from('merchants').select('id, name, bld, cb, logo_path').ilike('name', name);
+    if (me) q = q.eq('rep_id', me);
+    const { data, error } = await q.limit(1);
     if (error) throw error;
     return (data && data[0]) || null;
   }
   async function listMerchants() {
-    const c = await client();
-    const { data, error } = await c.from('merchants').select('id, name, logo_path, updated_at').order('name', { ascending: true });
+    const c = await client(), me = await myId();
+    let q = c.from('merchants').select('id, name, logo_path, updated_at').order('name', { ascending: true });
+    if (me) q = q.eq('rep_id', me);
+    const { data, error } = await q;
     if (error) throw error;
     return data || [];
   }
@@ -134,11 +151,18 @@
   // source / file_path: set on uploaded or linked docs (data.source = 'upload' | 'link').
   const ASSET_COLS = 'id, merchant_ref, kind, title, doc_url, rep_email, updated_by_email, created_at, updated_at, source:data->>source, file_path:data->file->>path';
 
+  // The rep's own folders; { all: true } = every folder the rep may see (a hub admin: everyone's,
+  // with rep_email saying whose). rep_email needs per-rep-folders.sql; without it, the list still loads.
   async function listFolders(opts) {
-    const c = await client();
-    let q = c.from('merchants').select('id, name, logo_path, domain, archived, updated_at').order('name', { ascending: true });
-    if (!(opts && opts.includeArchived)) q = q.eq('archived', false);
-    const { data, error } = await q;
+    const c = await client(), me = opts && opts.all ? '' : await myId();
+    const run = cols => {
+      let q = c.from('merchants').select(cols).order('name', { ascending: true });
+      if (!(opts && opts.includeArchived)) q = q.eq('archived', false);
+      if (me) q = q.eq('rep_id', me);
+      return q;
+    };
+    let { data, error } = await run('id, name, logo_path, domain, archived, updated_at, rep_id, rep_email');
+    if (error && error.code === '42703') ({ data, error } = await run('id, name, logo_path, domain, archived, updated_at, rep_id'));
     if (error) throw error;
     return data || [];
   }
@@ -183,8 +207,10 @@
     return data || [];
   }
   async function recentAssets(limit) {
-    const c = await client();
-    const { data, error } = await c.from('merchant_assets').select(ASSET_COLS).order('updated_at', { ascending: false }).limit(limit || 20);
+    const c = await client(), me = await myId();
+    let q = c.from('merchant_assets').select(ASSET_COLS).order('updated_at', { ascending: false }).limit(limit || 20);
+    if (me) q = q.eq('rep_id', me);
+    const { data, error } = await q;
     if (error) throw error;
     return data || [];
   }
@@ -343,7 +369,7 @@
   })();
 
   window.SIsb = {
-    URL: SB_URL, client, currentUser, signInMagic, signOut,
+    URL: SB_URL, client, currentUser, signInMagic, signOut, myId,
     uploadLogo, saveConfig, loadConfig, listConfigs, updateByToken, deleteConfig,
     saveMerchant, getMerchant, getMerchantByName, listMerchants,
     ASSET_KINDS, listFolders, createFolder, updateFolder,
