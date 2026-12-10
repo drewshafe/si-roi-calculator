@@ -306,6 +306,42 @@
     }, function () {});
   }
 
+  // ── Login links: say what happened ──
+  // A magic link lands here with the session (or an error) in the URL hash. supabase-js takes the
+  // session quietly, so without this a rep just sees the page and thinks the link did nothing.
+  (function loginNotice() {
+    const h = location.hash || '';
+    const ok = /[#&]access_token=/.test(h), bad = /[#&](error_code|error_description)=/.test(h);
+    if (!ok && !bad) return;
+    function show(msg, isErr) {
+      const draw = () => {
+        const el = document.createElement('div');
+        el.setAttribute('role', isErr ? 'alert' : 'status');
+        el.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;gap:12px;align-items:center;' +
+          'max-width:min(560px,92vw);padding:12px 14px 12px 16px;border-radius:12px;font:600 14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;color:#fff;' +
+          'box-shadow:0 10px 30px rgba(20,24,60,.25);background:' + (isErr ? '#b42318' : '#1d7a46');
+        const t = document.createElement('span'); t.textContent = msg; el.appendChild(t);
+        const x = document.createElement('button'); x.type = 'button'; x.textContent = '\u2715'; x.setAttribute('aria-label', 'Close');
+        x.style.cssText = 'background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 4px;opacity:.85';
+        x.onclick = () => el.remove(); el.appendChild(x);
+        document.body.appendChild(el);
+        if (!isErr) setTimeout(() => el.remove(), 10000);
+      };
+      document.body ? draw() : document.addEventListener('DOMContentLoaded', draw);
+    }
+    if (bad) {
+      // e.g. #error=access_denied&error_code=otp_expired: the link was already used or is over an hour old.
+      history.replaceState(null, '', location.pathname + location.search);
+      show('That login link has expired or was already used (each link works once, for about an hour). Ask for a new one.', true);
+      return;
+    }
+    client().then(c => c.auth.getSession()).then(r => {
+      const u = r && r.data && r.data.session && r.data.session.user;
+      show(u ? '\u2713 Signed in as ' + u.email + '. The Rep Hub, ROI Calc and the other tools now know you in this browser.'
+        : 'That login link didn\u2019t work. Ask for a new one.', !u);
+    }, () => show('That login link didn\u2019t work. Ask for a new one.', true));
+  })();
+
   window.SIsb = {
     URL: SB_URL, client, currentUser, signInMagic, signOut,
     uploadLogo, saveConfig, loadConfig, listConfigs, updateByToken, deleteConfig,
