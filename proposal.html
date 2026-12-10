@@ -3251,8 +3251,36 @@
             } catch (e) { console.warn('[SI] load-by-ids failed:', e && e.message); return false; }
         }
 
+        // Short link: /si-roi-calculator/allbirds-7k2q (404.html sends it here as ?m=allbirds-7k2q).
+        // One calc opens with its save button (like ?id=&t=); several open as the options tabs.
+        // &m= stays in the address, so a reload re-opens the short link with saving still on.
+        async function siHydrateFromShort(ps) {
+            const slug = String(ps.get('m') || '').trim().toLowerCase();
+            if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || !window.SIsb) return null;
+            try {
+                const c = await SIsb.client();
+                const { data, error } = await c.rpc('short_link_get', { p_slug: slug });
+                if (error || !data || !Array.isArray(data.ids) || !data.ids.length) { siShortMissing(); return false; }
+                if (data.ids.length > 1) return await siHydrateFromIds(data.ids.join(','), ps);
+                const id = String(data.ids[0]);
+                const row = await SIsb.loadConfig(id);
+                window._SI_LOADED_ID = id;
+                window._SI_EDIT_TOKEN = data.token || null;
+                const extra = (data.params && /^[\w.%-]+=[^&]*(&[\w.%-]+=[^&]*)*$/.test(data.params) ? '&' + data.params : '') + '&m=' + encodeURIComponent(slug);
+                await _siApplyRow(row, extra);
+                return true;
+            } catch (e) { console.warn('[SI] short link failed:', e && e.message); siShortMissing(); return false; }
+        }
+        function siShortMissing() {
+            const n = document.createElement('div');
+            n.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99999;background:#fff4f2;color:#8a1f11;border:1px solid #f0b8ad;border-radius:10px;padding:10px 16px;font:600 14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.12);max-width:92vw';
+            n.textContent = 'This link isn\u2019t working. Ask your ShipInsure rep for a new one.';
+            (document.body || document.documentElement).appendChild(n);
+        }
+
         async function siHydrateFromId() {
             const ps = new URLSearchParams(location.search);
+            if (ps.get('m') && !ps.get('id') && !ps.get('ids')) { const r = await siHydrateFromShort(ps); if (r !== null) return r; }
             const idsRaw = ps.get('ids');
             if (idsRaw) return await siHydrateFromIds(idsRaw, ps);
             const id = ps.get('id');
