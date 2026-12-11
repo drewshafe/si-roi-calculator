@@ -5065,7 +5065,9 @@
                         if (m && m.bld) {
                             let bldObj = (typeof m.bld === 'string') ? JSON.parse(m.bld) : m.bld;
                             bldObj = bldObj || {}; bldObj.branding = bldObj.branding || {};
-                            if (m.logo_path && !bldObj.branding.logoUrl) bldObj.branding.logoUrl = m.logo_path;
+                            // The calc's own logo (calcLogo) first, else the folder logo.
+                            if (bldObj.calcLogo) bldObj.branding.logoUrl = bldObj.calcLogo;
+                            else if (m.logo_path && !bldObj.branding.logoUrl) bldObj.branding.logoUrl = m.logo_path;
                             const qp = new URLSearchParams(q);
                             qp.set('bld', JSON.stringify(bldObj));
                             q = qp.toString();

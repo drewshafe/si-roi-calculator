@@ -77,9 +77,15 @@
             gap: 12px;
         }
 
+        /* A wide wordmark scales down to fit the header column instead of running past it. */
         .header-logo-new {
             height: 56px;
-            flex-shrink: 0;
+            width: auto;
+            max-width: 100%;
+            min-width: 0;
+            flex-shrink: 1;
+            object-fit: contain;
+            object-position: left center;
         }
 
         .header-text .merchant-subtitle {
@@ -3220,7 +3226,10 @@
                     const m = await SIsb.getMerchant(row.merchant_ref);
                     if (m) {
                         if (m.bld && !/[?&]bld=/.test(q)) q += (q ? '&' : '') + 'bld=' + encodeURIComponent(JSON.stringify(m.bld));
-                        if (m.logo_path) logo = m.logo_path;
+                        // The calc's own logo (calcLogo, set in Custom Build) first, else the folder logo.
+                        let mb = m.bld; if (typeof mb === 'string') { try { mb = JSON.parse(mb); } catch (e) { mb = null; } }
+                        if (mb && mb.calcLogo) logo = mb.calcLogo;
+                        else if (m.logo_path) logo = m.logo_path;
                     }
                 } catch (e) {}
             }
