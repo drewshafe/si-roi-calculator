@@ -103,15 +103,17 @@
   async function saveMerchant(m) {
     const c = await client();
     const row = { bld: m.bld || {}, cb: m.cb || {}, updated_at: new Date().toISOString() };
-    if (m.logoUrl != null) row.logo_path = m.logoUrl;
     let id = m.id;
     if (!id && m.name) { const ex = await getMerchantByName(m.name); if (ex) id = ex.id; }
     const q = c.from('merchants');
     // Saving branding never renames a folder (that's Brand Folders' Edit details): the name is
     // only written when the folder is created.
+    // A calc's logo (often the Custom SI lock) only fills an empty folder logo: it never replaces the
+    // folder's main logo, which is set in Merchant Folders → Brand kit.
     const res = id ? await q.update(row).eq('id', id).select('id').single()
-                   : await q.insert(Object.assign({ name: m.name || '' }, row)).select('id').single();
+                   : await q.insert(Object.assign({ name: m.name || '' }, row, m.logoUrl ? { logo_path: m.logoUrl } : {})).select('id').single();
     if (res.error) throw res.error;
+    if (id && m.logoUrl) { try { await c.from('merchants').update({ logo_path: m.logoUrl }).eq('id', id).or('logo_path.is.null,logo_path.eq.'); } catch (e) {} }
     return res.data;
   }
   async function getMerchant(id) {
