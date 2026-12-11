@@ -3217,7 +3217,8 @@
         // rewrite the URL so the normal render path reads it. Shared by ?id= and ?ids=.
         async function _siApplyRow(row, extraSuffix) {
             const d = (row && row.data) || {};
-            let q = d.q || '';
+            // Link-only keys never come from a saved calc (the link being opened supplies its own).
+            let q = (() => { const s = new URLSearchParams(d.q || ''); ['id', 't', 'ids', 'opt', 'ts', 'm'].forEach(k => s.delete(k)); return s.toString(); })();
             let logo = (row && row.logo_path) || null;
             // Merchant-folder branding (single source): a scenario stores params only,
             // so pull the merchant's bld + logo and inject them for applyCustomBuild.
@@ -3239,8 +3240,11 @@
 
         // Multi-option compare: ?ids=a,b,c[&opt=N] loads several saved scenarios for one
         // merchant and renders a tab bar. The active scenario drives the full render; the
-        // others are loaded only for their tab labels. Read-only (no merchant save-back).
-        async function siHydrateFromIds(idsRaw, ps) {
+        // others are loaded only for their tab labels. Each option can be saved back on its own
+        // when the link carries its save key: &ts=k1,k2,k3 (same order as ids), or a short link's
+        // tokens. Without a key that option is read-only, as before.
+        const _siTokOk = t => /^[\w-]{8,128}$/.test(String(t || ''));
+        async function siHydrateFromIds(idsRaw, ps, tokens) {
             const ids = idsRaw.split(',').map(s => s.trim()).filter(Boolean);
             if (!ids.length || !window.SIsb) return false;
             let active = parseInt(ps.get('opt') || '0', 10);
@@ -3249,12 +3253,17 @@
                 const rows = await Promise.all(ids.map(id => SIsb.loadConfig(id).catch(() => null)));
                 window._SI_OPTION_TABS = ids.map((id, i) => ({ id: id, title: (rows[i] && rows[i].title) || ('Option ' + (i + 1)) }));
                 window._SI_OPTION_ACTIVE = active;
+                const toks = Array.isArray(tokens) ? tokens : String(ps.get('ts') || '').split(',');
+                window._SI_OPTION_TOKENS = ids.map((id, i) => _siTokOk(toks[i]) ? String(toks[i]) : '');
                 const row = rows[active];
                 if (!row) return false;
                 window._SI_LOADED_ID = ids[active];
-                window._SI_EDIT_TOKEN = null; // compare view is read-only
-                // Keep ids+opt in the URL so a reload / copied address re-opens the tabs.
-                const suffix = '&ids=' + encodeURIComponent(ids.join(',')) + '&opt=' + active;
+                window._SI_EDIT_TOKEN = window._SI_OPTION_TOKENS[active] || null;
+                // Keep ids+opt in the URL so a reload / copied address re-opens the tabs (a short link
+                // keeps &m= so it fetches its save keys again; a long one keeps &ts=).
+                const ts = window._SI_OPTION_TOKENS.some(Boolean) ? window._SI_OPTION_TOKENS.join(',') : '';
+                const suffix = '&ids=' + encodeURIComponent(ids.join(',')) + '&opt=' + active +
+                    (window._SI_SHORT_SLUG ? '&m=' + encodeURIComponent(window._SI_SHORT_SLUG) : ts ? '&ts=' + encodeURIComponent(ts) : '');
                 await _siApplyRow(row, suffix);
                 return true;
             } catch (e) { console.warn('[SI] load-by-ids failed:', e && e.message); return false; }
@@ -3270,7 +3279,8 @@
                 const c = await SIsb.client();
                 const { data, error } = await c.rpc('short_link_get', { p_slug: slug });
                 if (error || !data || !Array.isArray(data.ids) || !data.ids.length) { siShortMissing(); return false; }
-                if (data.ids.length > 1) return await siHydrateFromIds(data.ids.join(','), ps);
+                // Several calcs: the options tabs, each with its save key when short-links.sql returns them.
+                if (data.ids.length > 1) { window._SI_SHORT_SLUG = slug; return await siHydrateFromIds(data.ids.join(','), ps, Array.isArray(data.tokens) ? data.tokens : []); }
                 const id = String(data.ids[0]);
                 const row = await SIsb.loadConfig(id);
                 window._SI_LOADED_ID = id;
@@ -3289,7 +3299,8 @@
 
         async function siHydrateFromId() {
             const ps = new URLSearchParams(location.search);
-            if (ps.get('m') && !ps.get('id') && !ps.get('ids')) { const r = await siHydrateFromShort(ps); if (r !== null) return r; }
+            // A short link (&m=) re-opens through the short link even after its tabs wrote &ids= into the address.
+            if (ps.get('m') && !ps.get('id')) { const r = await siHydrateFromShort(ps); if (r !== null) return r; }
             const idsRaw = ps.get('ids');
             if (idsRaw) return await siHydrateFromIds(idsRaw, ps);
             const id = ps.get('id');
@@ -3313,15 +3324,34 @@
             if (!header || document.getElementById('siOptionsBar')) return;
             const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             const idsEnc = encodeURIComponent(ids.join(','));
+            const toks = window._SI_OPTION_TOKENS || [];
+            const ts = toks.some(Boolean) ? '&ts=' + encodeURIComponent(toks.join(',')) : '';
+            const href = i => window._SI_SHORT_SLUG
+                ? location.pathname + '?m=' + encodeURIComponent(window._SI_SHORT_SLUG) + '&opt=' + i
+                : location.pathname + '?ids=' + idsEnc + '&opt=' + i + ts;
             const bar = document.createElement('div');
             bar.className = 'si-options-bar';
             bar.id = 'siOptionsBar';
             bar.innerHTML = '<span class="si-opt-lead">Coverage options</span>' +
                 tabs.map((t, i) =>
-                    '<a class="si-opt-tab' + (i === active ? ' active' : '') + '" href="' +
-                    location.pathname + '?ids=' + idsEnc + '&opt=' + i + '">' + esc(t.title) + '</a>'
+                    '<a class="si-opt-tab' + (i === active ? ' active' : '') + '" href="' + esc(href(i)) + '">' + esc(t.title) + '</a>'
                 ).join('');
             header.parentNode.insertBefore(bar, header.nextSibling);
+            // Switching options opens the other one: warn before leaving unsaved edits behind.
+            bar.addEventListener('click', e => {
+                const a = e.target.closest('.si-opt-tab'); if (!a || a.classList.contains('active')) return;
+                if (siUnsaved() && !confirm('You have unsaved changes on “' + tabs[active].title + '”. Leave without saving?')) e.preventDefault();
+            });
+            // The save button names the option it saves.
+            const ub = document.getElementById('p-cloud-update-btn');
+            if (ub && window._SI_EDIT_TOKEN) { ub.dataset.label = '💾 Save “' + tabs[active].title + '”'; ub.textContent = ub.dataset.label; ub.title = 'Save your changes to this option'; }
+        }
+        // Unsaved edits on a calc with a save button: the inputs as first focused vs now.
+        let _siSavedQ = null;
+        document.addEventListener('focusin', () => { if (_siSavedQ === null && window._SI_EDIT_TOKEN) { try { _siSavedQ = siCollectProposalParams().toString(); } catch (e) {} } }, true);
+        function siUnsaved() {
+            if (_siSavedQ === null || !window._SI_EDIT_TOKEN) return false;
+            try { return siCollectProposalParams().toString() !== _siSavedQ; } catch (e) { return false; }
         }
 
         document.addEventListener('DOMContentLoaded', async function() {
@@ -3477,6 +3507,8 @@
                 inputsSec.addEventListener('input', () => calculateProposal());
                 inputsSec.addEventListener('change', () => calculateProposal());
             }
+            // Starting point for "unsaved changes" on a calc the merchant can save.
+            setTimeout(() => { if (_siSavedQ === null && window._SI_EDIT_TOKEN) { try { _siSavedQ = siCollectProposalParams().toString(); } catch (e) {} } }, 0);
         });
 
         function updateProposalBadges() { /* logo badges removed — the pct-lines convey the same info */ }
@@ -3500,8 +3532,9 @@
             { const v = document.getElementById('p-view'); if (v) p.set('view', v.value); }
             if (typeof _p_bd === 'object' && _p_bd && _p_bd.avgPremium != null) p.set('avg_premium', (Math.round(_p_bd.avgPremium * 100) / 100).toString());
             if (SI_CURRENCY !== 'USD') p.set('cur', SI_CURRENCY);
-            // A short ?id= link was expanded in place at load, so strip the transient keys.
-            p.delete('id'); p.delete('t');
+            // A short ?id= link was expanded in place at load, so strip the transient keys. Save keys
+            // (&t=, an options link's &ts=, a short link's &m=) never go into a copied link.
+            p.delete('id'); p.delete('t'); p.delete('ts'); p.delete('m');
             return p;
         }
         function saveProposalLink() {
@@ -3522,12 +3555,14 @@
             const btn = document.getElementById('p-cloud-update-btn');
             if (!window.SIsb || !window._SI_LOADED_ID || !window._SI_EDIT_TOKEN) { alert('This link can\'t be saved back.'); return; }
             const p = siCollectProposalParams();
+            p.delete('ids'); p.delete('opt');   // an option saves only its own numbers, not the tab list
             const data = { q: p.toString(), hash: location.hash || '' };
             const old = btn.textContent; btn.textContent = '💾 Saving…';
             try {
                 await SIsb.updateByToken(window._SI_LOADED_ID, window._SI_EDIT_TOKEN, data);
+                _siSavedQ = siCollectProposalParams().toString();
                 btn.textContent = '✓ Saved';
-                setTimeout(() => { btn.textContent = '💾 Save changes'; }, 2200);
+                setTimeout(() => { btn.textContent = btn.dataset.label || '💾 Save changes'; }, 2200);
             } catch (e) {
                 btn.textContent = old;
                 alert('Could not save changes: ' + (e && e.message ? e.message : e));
