@@ -228,5 +228,44 @@
     return { view, mode, template, orders, aov, protectedOrders, avgPremium, premiumPool, claims: totalClaims, claimsFunded: siFunded,
       revShare, returnsOffset, cashbackRedeemed, extraRevenue: extra, currentCost, keptPct, value, merchantPremiumCost, netCost, hoursFreed, laborSaved };
   }
-  window.SIROI = { compute, TEMPLATES, tiered };
+  // ── A group's numbers, as the Portfolio calculator shows them (for the portfolio deck and the group
+  // one-pager). Needs sb.js with a signed-in rep. The group's latest portfolio picks each brand's calc and
+  // which brands are in the totals; without one, each brand's latest calc, all in. Each brand is computed
+  // in its own view and shown in `view` (the portfolio's, else the first brand's, else monthly).
+  // → { group:{id,name,logo}, view, pf:{id}|null, brands:[{id,name,logo,on,calc,calcTitle,has,r}], t:{…totals}, kept }
+  async function group(gid) {
+    const sb = window.SIsb; if (!sb || !gid) return null;
+    const fam = sb.folderFamily ? await sb.folderFamily(gid) : null; if (!fam) return null;
+    const all = await sb.listConfigs({ all: true }).catch(() => []);
+    const byNew = (a, b) => String(b.updated_at).localeCompare(String(a.updated_at));
+    const pfMeta = all.filter(c => String(c.merchant_ref) === String(fam.group.id) && c.kind === 'portfolio').sort(byNew)[0];
+    const pfRow = pfMeta ? await sb.loadConfig(pfMeta.id).catch(() => null) : null;
+    const d = (pfRow && pfRow.data) || {}, saved = {};
+    (d.brands || []).forEach(b => { saved[b.ref] = b; });
+    const brands = await Promise.all(fam.brands.map(async b => {
+      const calcs = all.filter(c => String(c.merchant_ref) === String(b.id) && c.kind !== 'portfolio').sort(byNew);
+      const s = saved[b.id], id = s && calcs.some(c => c.id === s.calc) ? s.calc : (calcs[0] && calcs[0].id) || '';
+      const row = id ? await sb.loadConfig(id).catch(() => null) : null;
+      const q = new URLSearchParams(((row && row.data) || {}).q || '');
+      const has = !!(String(q.get('orders') || '').replace(/[^0-9.]/g, '') && String(q.get('aov') || '').replace(/[^0-9.]/g, ''));
+      return { id: b.id, name: b.name, logo: b.logo_path || '', on: s ? s.on !== false : true, calc: id, calcTitle: (row && row.title) || '', has, q };
+    }));
+    const view = d.view === 'annual' || d.view === 'monthly' ? d.view : ((brands.find(b => b.has) || {}).q || new URLSearchParams()).get('view') === 'annual' ? 'annual' : 'monthly';
+    const KEYS = ['orders', 'protectedOrders', 'premiumPool', 'claimsFunded', 'revShare', 'returnsOffset', 'cashbackRedeemed', 'extraRevenue', 'currentCost', 'value', 'claims'];
+    const t = { n: 0, orders: 0, protectedOrders: 0, premiumPool: 0, claimsFunded: 0, revShare: 0, value: 0, extraRevenue: 0, currentCost: 0, gmv: 0 };
+    brands.forEach(b => {
+      if (!b.has) return;
+      const x = compute(b.q), v = b.q.get('view') || 'monthly', k = v === view ? 1 : v === 'annual' ? 1 / 12 : 12, o = Object.assign({}, x);
+      KEYS.forEach(key => { o[key] = (x[key] || 0) * k; });
+      b.r = o;
+      if (!b.on) return;
+      t.n++; ['orders', 'protectedOrders', 'premiumPool', 'claimsFunded', 'revShare', 'value', 'extraRevenue', 'currentCost'].forEach(key => { t[key] += o[key]; }); t.gmv += o.orders * o.aov;
+    });
+    t.aov = t.orders ? t.gmv / t.orders : 0;
+    t.kept = t.premiumPool ? t.extraRevenue / t.premiumPool * 100 : 0;
+    brands.forEach(b => { b.q = b.q.toString(); });
+    return { group: { id: fam.group.id, name: fam.group.name, logo: fam.group.logo_path || '' }, view, pf: pfRow ? { id: pfRow.id } : null, brands, t };
+  }
+
+  window.SIROI = { compute, TEMPLATES, tiered, group };
 })();
