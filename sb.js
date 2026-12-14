@@ -163,7 +163,9 @@
       if (me) q = q.eq('rep_id', me);
       return q;
     };
-    let { data, error } = await run('id, name, logo_path, domain, archived, updated_at, rep_id, rep_email');
+    // kind / group_ref need si-rep-hub/merchant-groups.sql; without them every folder is a standalone brand.
+    let { data, error } = await run('id, name, logo_path, domain, archived, updated_at, rep_id, rep_email, kind, group_ref');
+    if (error && error.code === '42703') ({ data, error } = await run('id, name, logo_path, domain, archived, updated_at, rep_id, rep_email'));
     if (error && error.code === '42703') ({ data, error } = await run('id, name, logo_path, domain, archived, updated_at, rep_id'));
     if (error) throw error;
     return data || [];
@@ -181,8 +183,11 @@
     const row = { name: name, bld: {}, cb: {}, updated_at: new Date().toISOString() };
     if (f.logoUrl) row.logo_path = f.logoUrl;
     if (f.domain) row.domain = f.domain;
-    const { data, error } = await c.from('merchants').insert(row).select('id, name, logo_path, domain, archived, updated_at').single();
-    if (error) throw error;
+    const grouped = f.kind === 'group' || !!f.group_ref;
+    if (f.kind === 'group') row.kind = 'group';
+    if (f.group_ref) row.group_ref = f.group_ref;
+    const { data, error } = await c.from('merchants').insert(row).select('id, name, logo_path, domain, archived, updated_at' + (grouped ? ', kind, group_ref' : '')).single();
+    if (error) throw _groupErr(error);
     return data;
   }
   // Rename / re-logo / set domain / archive — never touches the folder's branding (bld/cb).
@@ -193,9 +198,34 @@
     if (patch.logoUrl !== undefined) row.logo_path = patch.logoUrl;
     if (patch.domain !== undefined) row.domain = patch.domain;
     if (patch.archived != null) row.archived = !!patch.archived;
-    const { data, error } = await c.from('merchants').update(row).eq('id', id).select('id, name, logo_path, domain, archived, updated_at').single();
-    if (error) throw error;
+    const grouped = patch.group_ref !== undefined;
+    if (grouped) row.group_ref = patch.group_ref || null;
+    const { data, error } = await c.from('merchants').update(row).eq('id', id).select('id, name, logo_path, domain, archived, updated_at' + (grouped ? ', kind, group_ref' : '')).single();
+    if (error) throw _groupErr(error);
     return data;
+  }
+  // Groups (multi-brand merchants) need merchant-groups.sql: say so instead of a raw column error.
+  function _groupErr(e) {
+    if (e && (e.code === '42703' || e.code === 'PGRST204') && /kind|group_ref/.test(e.message || '')) return new Error('Groups need si-rep-hub/merchant-groups.sql run in Supabase first');
+    return e;
+  }
+  // A folder's group and its brands: { group, brands } (brands sorted by name), or null when the folder
+  // isn't in a group (or groups aren't set up yet).
+  async function folderFamily(id) {
+    if (!id) return null;
+    try {
+      const c = await client();
+      const me = await c.from('merchants').select('id, kind, group_ref').eq('id', id).maybeSingle();
+      if (me.error || !me.data) return null;
+      const gid = me.data.kind === 'group' ? me.data.id : me.data.group_ref;
+      if (!gid) return null;
+      const r = await c.from('merchants').select('id, name, logo_path, kind, group_ref, archived').or('id.eq.' + gid + ',group_ref.eq.' + gid);
+      if (r.error) return null;
+      const group = (r.data || []).find(x => String(x.id) === String(gid));
+      if (!group) return null;
+      const brands = (r.data || []).filter(x => String(x.group_ref) === String(gid) && !x.archived).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      return { group: group, brands: brands };
+    } catch (e) { return null; }
   }
 
   // List saves (no payloads) — for one folder, optionally one kind; newest first.
@@ -374,7 +404,7 @@
     URL: SB_URL, client, currentUser, signInMagic, signOut, myId,
     uploadLogo, saveConfig, loadConfig, listConfigs, updateByToken, deleteConfig,
     saveMerchant, getMerchant, getMerchantByName, listMerchants,
-    ASSET_KINDS, listFolders, createFolder, updateFolder,
+    ASSET_KINDS, listFolders, createFolder, updateFolder, folderFamily,
     listAssets, recentAssets, getAsset, saveAsset, deleteAsset, folderContents, linkScenario, renameSave, uploadDoc, docLink, removeDoc,
     getActiveFolder, setActiveFolder, onActiveFolder, pinnedFolder
   };
