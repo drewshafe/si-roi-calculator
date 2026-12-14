@@ -2388,6 +2388,11 @@
                 + (p_returnsEnabled  ? totalReturnsOffset : 0)
                 + (p_cashbackEnabled ? cashbackRedeemed   : 0);
 
+            // The figures this render used (roi-engine.js is checked against them: portfolio.html?parity=1).
+            window._siLast = { orders: periodOrders, protectedOrders, avgPremium, premiumPool, claimsFunded: siFundedReships, revShare: revenueShareAmount,
+                returnsOffset: totalReturnsOffset, cashbackRedeemed, extraRevenue, currentCost: totalLost, keptPct: percentOfPremiums,
+                value: pCov === 'full' ? -netCostOfSI : pCov === 'hybrid' ? hybridNetValue : extraRevenue };
+
             // ── Populate Results ───────────────────────────────────────────────
             // Hero = "Premiums You Keep": % headline + breakdown bubbles (mirrors the rep calc)
             const _siFundedPctH = premiumPool > 0 ? ((siFundedReships + (p_guaranteeEnabled ? gSiFundedClaims : 0)) / premiumPool) * 100 : 0;
@@ -3245,6 +3250,16 @@
         // when the link carries its save key: &ts=k1,k2,k3 (same order as ids), or a short link's
         // tokens. Without a key that option is read-only, as before.
         const _siTokOk = t => /^[\w-]{8,128}$/.test(String(t || ''));
+        // A group's portfolio (kind 'portfolio', made in portfolio.html) is the "All brands" tab: it opens
+        // in portfolio.html with the same tabs; the brand tabs stay here, each in its brand's look.
+        function siOpenPortfolio(pfId, ids, active, tokens) {
+            const q = new URLSearchParams({ pf: pfId });
+            if (ids && ids.length > 1) { q.set('ids', ids.join(',')); q.set('opt', String(active || 0)); }
+            if (window._SI_SHORT_SLUG) q.set('m', window._SI_SHORT_SLUG);
+            else if (tokens && tokens.some(Boolean)) q.set('ts', tokens.join(','));
+            location.replace('portfolio.html?' + q.toString());
+            return new Promise(() => {});   // the page is leaving
+        }
         async function siHydrateFromIds(idsRaw, ps, tokens) {
             const ids = idsRaw.split(',').map(s => s.trim()).filter(Boolean);
             if (!ids.length || !window.SIsb) return false;
@@ -3252,12 +3267,18 @@
             if (isNaN(active) || active < 0 || active >= ids.length) active = 0;
             try {
                 const rows = await Promise.all(ids.map(id => SIsb.loadConfig(id).catch(() => null)));
-                window._SI_OPTION_TABS = ids.map((id, i) => ({ id: id, title: (rows[i] && rows[i].title) || ('Option ' + (i + 1)) }));
+                // A group link (it has the group's portfolio): tabs are named by brand; two calcs of one brand add the calc's name.
+                const _pf = rows.some(r => r && r.kind === 'portfolio');
+                const _lab = (r, i) => !r ? 'Option ' + (i + 1) : r.kind === 'portfolio' ? (r.title || 'All brands')
+                    : _pf && r.merchant ? r.merchant + (rows.filter(x => x && x.kind !== 'portfolio' && x.merchant === r.merchant).length > 1 && r.title ? ' · ' + r.title : '') : (r.title || 'Option ' + (i + 1));
+                window._SI_OPTION_TABS = ids.map((id, i) => ({ id: id, title: _lab(rows[i], i) }));
                 window._SI_OPTION_ACTIVE = active;
                 const toks = Array.isArray(tokens) ? tokens : String(ps.get('ts') || '').split(',');
                 window._SI_OPTION_TOKENS = ids.map((id, i) => _siTokOk(toks[i]) ? String(toks[i]) : '');
                 const row = rows[active];
                 if (!row) return false;
+                if (row.kind === 'portfolio') return siOpenPortfolio(ids[active], ids, active, window._SI_OPTION_TOKENS);
+                window._SI_OPTION_PF = _pf;
                 window._SI_LOADED_ID = ids[active];
                 window._SI_EDIT_TOKEN = window._SI_OPTION_TOKENS[active] || null;
                 // Keep ids+opt in the URL so a reload / copied address re-opens the tabs (a short link
@@ -3284,6 +3305,7 @@
                 if (data.ids.length > 1) { window._SI_SHORT_SLUG = slug; return await siHydrateFromIds(data.ids.join(','), ps, Array.isArray(data.tokens) ? data.tokens : []); }
                 const id = String(data.ids[0]);
                 const row = await SIsb.loadConfig(id);
+                if (row && row.kind === 'portfolio') return siOpenPortfolio(id);
                 window._SI_LOADED_ID = id;
                 window._SI_EDIT_TOKEN = data.token || null;
                 const extra = (data.params && /^[\w.%-]+=[^&]*(&[\w.%-]+=[^&]*)*$/.test(data.params) ? '&' + data.params : '') + '&m=' + encodeURIComponent(slug);
@@ -3308,6 +3330,7 @@
             if (!id || !window.SIsb) return false;
             try {
                 const row = await SIsb.loadConfig(id);
+                if (row && row.kind === 'portfolio') return siOpenPortfolio(id);
                 window._SI_LOADED_ID = id;
                 window._SI_EDIT_TOKEN = ps.get('t') || null;
                 await _siApplyRow(row);
@@ -3333,7 +3356,7 @@
             const bar = document.createElement('div');
             bar.className = 'si-options-bar';
             bar.id = 'siOptionsBar';
-            bar.innerHTML = '<span class="si-opt-lead">Coverage options</span>' +
+            bar.innerHTML = '<span class="si-opt-lead">' + (window._SI_OPTION_PF ? 'Brands' : 'Coverage options') + '</span>' +
                 tabs.map((t, i) =>
                     '<a class="si-opt-tab' + (i === active ? ' active' : '') + '" href="' + esc(href(i)) + '">' + esc(t.title) + '</a>'
                 ).join('');

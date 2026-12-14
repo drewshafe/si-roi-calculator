@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Portfolio ROI · ShipInsure</title>
+<!--
+  Portfolio calculator: one ROI view for a group of brands (merchant groups, si-rep-hub/merchant-groups.sql).
+    portfolio.html?group=<group folder id>   rep editor: a row per brand, prefilled from each brand's calc,
+                                              include toggles, own or group pricing, totals; 💾 Save writes
+                                              edited rows back to each brand's calc and saves the portfolio
+                                              (configs.kind 'portfolio') in the group's folder.
+    portfolio.html?edit=<portfolio id>        the same, for one saved portfolio
+    portfolio.html?pf=<portfolio id>[&ids=&opt=&m=|&ts=]
+                                              the merchant's "All brands" tab (read only). proposal.html sends a
+                                              portfolio here; its brand tabs stay in proposal.html, each saving
+                                              back to its own calc.
+  The math is roi-engine.js (the merchant calc's, checked against it); totals add each included brand's figures.
+  ⬇ PNG = the All brands view; 🖨 PDF = print: a cover, the totals, then a page per brand.
+-->
+<style>
+  :root { --ink:#1d2240; --muted:#6b7090; --line:#e4e6f0; --page:#f5f6fb; --card:#fff; --accent:#4a5fc1; --accent-soft:#eef0ff; --ok:#1c7c4d; --warn:#b5541c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; color:var(--ink); background:var(--page); }
+  button, input, select { font:inherit; }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 20px 40px; }
+  .ph { display:flex; align-items:center; gap:16px; padding:18px 20px; background:var(--card); border-bottom:3px solid var(--accent); }
+  .ph .glogo { width:64px; height:64px; border-radius:14px; object-fit:contain; background:#fff; border:1px solid var(--line); }
+  .ph .ginit { width:64px; height:64px; border-radius:14px; background:var(--accent-soft); color:var(--accent); font-weight:800; font-size:22px; display:flex; align-items:center; justify-content:center; }
+  .ph .eyebrow { font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
+  .ph h1 { margin:0; font-size:24px; line-height:1.2; }
+  .ph .sub { color:var(--muted); font-size:13px; }
+  .ph .hact { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  .btn { border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:9px; padding:7px 12px; font-weight:600; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .btn:hover { border-color:#c3c8ea; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn[disabled] { opacity:.5; cursor:default; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  .tabs .lead { font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-right:4px; }
+  .tabs a { text-decoration:none; color:var(--ink); border:1px solid var(--line); border-radius:20px; padding:6px 14px; font-weight:600; font-size:13px; background:#fff; }
+  .tabs a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-top:18px; }
+  .card h2 { margin:0 0 10px; font-size:15px; }
+  .bar { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+  .seg button { border:0; background:#fff; padding:6px 12px; font-weight:600; font-size:13px; cursor:pointer; color:var(--muted); }
+  .seg button.on { background:var(--accent-soft); color:var(--accent); }
+  .muted { color:var(--muted); }
+  .small { font-size:12px; }
+  /* editor table */
+  .ed { width:100%; border-collapse:collapse; }
+  .ed th { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .ed td { padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  .ed tr.off td { opacity:.45; }
+  .ed tr.off td:first-child { opacity:1; }
+  .ed input[type=text] { width:84px; border:1px solid var(--line); border-radius:7px; padding:6px 7px; text-align:right; background:#fff; }
+  .ed input[type=text]:focus { outline:2px solid var(--accent-soft); border-color:var(--accent); }
+  .ed input[disabled] { background:#f3f4f8; color:var(--muted); }
+  .ed select { max-width:170px; border:1px solid var(--line); border-radius:7px; padding:5px 6px; background:#fff; }
+  .ed .u { font-size:11px; color:var(--muted); margin-left:3px; }
+  .ed .tier { font-size:12px; color:var(--muted); }
+  .brand { display:flex; align-items:center; gap:8px; font-weight:700; min-width:150px; }
+  .lg { width:28px; height:28px; border-radius:7px; object-fit:contain; background:#fff; border:1px solid var(--line); flex:0 0 auto; }
+  .li { width:28px; height:28px; border-radius:7px; background:var(--accent-soft); color:var(--accent); font-size:10px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; }
+  .dirty { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--warn); margin-left:4px; }
+  .pricing { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); }
+  .pricing label.f { display:flex; align-items:center; gap:5px; font-size:12.5px; color:var(--muted); font-weight:600; }
+  .pricing input[type=text] { width:70px; border:1px solid var(--line); border-radius:7px; padding:6px 7px; text-align:right; }
+  /* totals */
+  .hero { background:linear-gradient(135deg, var(--accent), var(--accent-dark, #2f3f95)); color:#fff; border-radius:16px; padding:22px 24px; margin-top:18px; display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+  .hero .hl { font-size:12px; font-weight:800; letter-spacing:.07em; text-transform:uppercase; opacity:.85; }
+  .hero .hv { font-size:38px; font-weight:800; line-height:1.1; }
+  .hero .hs { opacity:.9; font-size:13.5px; }
+  .hero .logos { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
+  .hero .logos .lg, .hero .logos .li { width:34px; height:34px; border-color:transparent; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-top:14px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .kpi .kl { font-size:11.5px; color:var(--muted); font-weight:700; }
+  .kpi .kv { font-size:22px; font-weight:800; margin-top:2px; }
+  .bars .br { display:grid; grid-template-columns:minmax(120px, 190px) 1fr 110px; gap:10px; align-items:center; padding:6px 0; }
+  .bars .track { background:#f0f1f7; border-radius:6px; height:14px; overflow:hidden; }
+  .bars .fill { height:100%; background:var(--accent); border-radius:6px; }
+  .bars .amt { text-align:right; font-weight:700; }
+  .bars .brand { min-width:0; }
+  .bars .brand span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tt { width:100%; border-collapse:collapse; font-size:13px; }
+  .tt th { text-align:right; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .tt td { text-align:right; padding:8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .tt th:first-child, .tt td:first-child { text-align:left; }
+  .tt tr.tot td { font-weight:800; background:var(--accent-soft); border-bottom:0; }
+  .tt tr.off td { color:#b0b3c6; }
+  .scroll { overflow-x:auto; }
+  .note { font-size:12px; color:var(--muted); margin-top:8px; }
+  .loading, .msg { padding:60px 20px; text-align:center; color:var(--muted); }
+  .msg b { color:var(--ink); }
+  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(30px); background:#1d2240; color:#fff; padding:10px 16px; border-radius:10px; font-weight:600; font-size:13px; opacity:0; transition:.2s; pointer-events:none; z-index:50; max-width:90vw; }
+  #toast.show { opacity:1; transform:translateX(-50%); }
+  .print-only { display:none; }
+  @media (max-width:720px) { .ph { flex-wrap:wrap; } .ph .hact { margin-left:0; justify-content:flex-start; } .hero .hv { font-size:30px; } .bars .br { grid-template-columns:110px 1fr 90px; } }
+  /* 🖨 PDF: a cover, the totals, then a page per brand */
+  @page { size: letter; margin: 14mm; }
+  @media print {
+    body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .noprint, .tabs, .ph .hact, #toast { display:none !important; }
+    .print-only { display:block; }
+    .pg { break-after:page; page-break-after:always; }
+    .pg:last-child { break-after:auto; page-break-after:auto; }
+    .card, .kpi, .hero { break-inside:avoid; }
+    .wrap { max-width:none; padding:0; }
+  }
+  .cover { text-align:center; padding-top:110px; }
+  .cover img.big { max-width:260px; max-height:140px; object-fit:contain; }
+  .cover h1 { font-size:34px; margin:26px 0 4px; }
+  .cover .strip { display:flex; justify-content:center; gap:14px; flex-wrap:wrap; margin-top:40px; }
+  .cover .strip div { display:flex; flex-direction:column; align-items:center; gap:6px; font-weight:700; font-size:12px; width:110px; }
+  .cover .strip .lg, .cover .strip .li { width:64px; height:64px; border-radius:14px; font-size:18px; }
+  .bp h2 { display:flex; align-items:center; gap:12px; font-size:24px; margin:0 0 6px; }
+  .bp h2 .lg, .bp h2 .li { width:52px; height:52px; border-radius:12px; font-size:16px; }
+  .bp table { width:100%; border-collapse:collapse; margin-top:14px; }
+  .bp td { padding:8px 10px; border-bottom:1px solid var(--line); }
+  .bp td:last-child { text-align:right; font-weight:700; }
+</style>
+</head>
+<body>
+<section id="cover" class="print-only pg"></section>
+<header class="ph" id="ph"><div class="ginit" id="gLogo">…</div><div><div class="eyebrow">ShipInsure ROI · All brands</div><h1 id="gName">Loading…</h1><div class="sub" id="gSub"></div></div><div class="hact" id="hact"></div></header>
+<nav class="tabs" id="tabs" hidden></nav>
+<main class="wrap" id="app"><div class="loading">Loading the portfolio…</div></main>
+<div id="brandPages" class="print-only"></div>
+<div id="toast"></div>
+<script src="sb.js"></script>
+<script src="portal-templates.js"></script>
+<script src="roi-engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const ps = new URLSearchParams(location.search);
+  const MODE = ps.get('pf') ? 'view' : 'edit';
+  const BASE = location.href.split('?')[0].replace(/[^/]*$/, '');
+  const toast = (m, ms) => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2600); };
+  const money = n => (n < -0.5 ? '−' : '') + '$' + Math.round(Math.abs(n || 0)).toLocaleString('en-US');
+  const int = n => Math.round(n || 0).toLocaleString('en-US');
+  const initials = s => String(s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const logo = (url, name, cls) => url ? '<img class="' + (cls || 'lg') + '" alt="" src="' + esc(url) + '">' : '<span class="li">' + esc(initials(name)) + '</span>';
+  const clean = v => String(v == null ? '' : v).replace(/[,$%\s]/g, '');
+
+  let G = null;          // { id, name, logo, accent }
+  let ROWS = [];         // { ref, name, logo, calcs:[{id,title}], calc, on, q, orig, title, hash, merchant }
+  let PF = null;         // saved portfolio { id, title }
+  let disp = 'monthly', pricing = { mode: 'own', premium: '', attach: '', share: '' };
+  const calcCache = {};  // calc id → { q, title, hash, merchant }
+
+  // ── math: each brand in its own view, shown in the chosen one ──
+  function effQ(r) {
+    const q = new URLSearchParams(r.q.toString());
+    if (MODE === 'edit' && pricing.mode === 'group') {
+      q.set('template', 'percentage');
+      ['premium', 'attach', 'share'].forEach(k => { if (clean(pricing[k]) !== '') q.set(k, clean(pricing[k])); });
+    }
+    return q;
+  }
+  function resOf(r) {
+    const x = SIROI.compute(effQ(r)), v = r.q.get('view') || 'monthly', k = v === disp ? 1 : v === 'annual' ? 1 / 12 : 12;
+    const o = Object.assign({}, x);
+    ['orders', 'protectedOrders', 'premiumPool', 'claimsFunded', 'revShare', 'returnsOffset', 'cashbackRedeemed', 'extraRevenue', 'currentCost', 'value', 'claims'].forEach(key => { o[key] = (x[key] || 0) * k; });
+    return o;
+  }
+  const hasNums = r => !!(r.q && clean(r.q.get('orders')) && clean(r.q.get('aov')));
+  function totals() {
+    const live = ROWS.filter(r => r.on && hasNums(r)).map(r => ({ r, x: resOf(r) }));
+    const t = { n: live.length, orders: 0, protectedOrders: 0, premiumPool: 0, claimsFunded: 0, revShare: 0, value: 0, extraRevenue: 0, currentCost: 0, gmv: 0 };
+    live.forEach(({ x }) => { ['orders', 'protectedOrders', 'premiumPool', 'claimsFunded', 'revShare', 'value', 'extraRevenue', 'currentCost'].forEach(k => { t[k] += x[k]; }); t.gmv += x.orders * x.aov; });
+    t.aov = t.orders ? t.gmv / t.orders : 0;
+    t.kept = t.premiumPool ? t.extraRevenue / t.premiumPool * 100 : 0;
+    return { t, live };
+  }
+  const per = () => disp === 'annual' ? 'yr' : 'mo';
+
+  // ── the All brands view (both modes) ──
+  function totalsHtml() {
+    const { t, live } = totals();
+    if (!live.length) return '<div class="card"><div class="msg">' + (MODE === 'edit' ? 'Add each brand’s <b>orders</b> and <b>AOV</b> above to see the combined numbers.' : 'No brand numbers yet.') + '</div></div>';
+    const max = Math.max(1, ...live.map(({ x }) => Math.abs(x.value)));
+    const off = ROWS.filter(r => !r.on || !hasNums(r));
+    return '<div class="hero" id="capHero"><div><div class="hl">Value to ' + esc(G.name) + ' · ' + t.n + ' brand' + (t.n === 1 ? '' : 's') + '</div>' +
+        '<div class="hv">' + money(t.value) + ' <span style="font-size:18px;font-weight:700;opacity:.85">/ ' + per() + '</span></div>' +
+        '<div class="hs">' + (t.premiumPool > 0 ? Math.round(t.kept) + '% of premiums come back to you · ' : '') + (disp === 'annual' ? money(t.value / 12) + ' a month' : money(t.value * 12) + ' a year') + '</div></div>' +
+        '<div class="logos">' + live.map(({ r }) => logo(r.logo, r.name)).join('') + '</div></div>' +
+      '<div class="kpis">' +
+        '<div class="kpi"><div class="kl">Orders / ' + per() + '</div><div class="kv">' + int(t.orders) + '</div></div>' +
+        '<div class="kpi"><div class="kl">Protected orders</div><div class="kv">' + int(t.protectedOrders) + '</div></div>' +
+        '<div class="kpi"><div class="kl">Premiums collected</div><div class="kv">' + money(t.premiumPool) + '</div></div>' +
+        '<div class="kpi"><div class="kl">Claims ShipInsure covers</div><div class="kv">' + money(t.claimsFunded) + '</div></div>' +
+        '<div class="kpi"><div class="kl">Rev share to you</div><div class="kv">' + money(t.revShare) + '</div></div>' +
+      '</div>' +
+      '<div class="card bars"><h2>Value by brand <span class="muted small">/ ' + per() + '</span></h2>' +
+        live.slice().sort((a, b) => b.x.value - a.x.value).map(({ r, x }) => '<div class="br"><div class="brand">' + logo(r.logo, r.name) + '<span>' + esc(r.name) + '</span></div>' +
+          '<div class="track"><div class="fill" style="width:' + Math.max(1, Math.abs(x.value) / max * 100).toFixed(1) + '%"></div></div><div class="amt">' + money(x.value) + '</div></div>').join('') + '</div>' +
+      '<div class="card"><h2>Side by side</h2><div class="scroll"><table class="tt"><tr><th>Brand</th><th>Orders / ' + per() + '</th><th>AOV</th><th>Protected</th><th>Premiums</th><th>Claims covered</th><th>Rev share</th><th>Value to you</th></tr>' +
+        live.map(({ r, x }) => '<tr><td><span class="brand" style="min-width:0">' + logo(r.logo, r.name) + esc(r.name) + '</span></td><td>' + int(x.orders) + '</td><td>' + money(x.aov) + '</td><td>' + int(x.protectedOrders) + '</td><td>' + money(x.premiumPool) + '</td><td>' + money(x.claimsFunded) + '</td><td>' + money(x.revShare) + '</td><td><b>' + money(x.value) + '</b></td></tr>').join('') +
+        '<tr class="tot"><td>All brands</td><td>' + int(t.orders) + '</td><td>' + money(t.aov) + '</td><td>' + int(t.protectedOrders) + '</td><td>' + money(t.premiumPool) + '</td><td>' + money(t.claimsFunded) + '</td><td>' + money(t.revShare) + '</td><td>' + money(t.value) + '</td></tr>' +
+        (MODE === 'edit' ? off.map(r => '<tr class="off"><td>' + esc(r.name) + '</td><td colspan="7">' + (r.on ? 'No numbers yet' : 'Left out of the totals') + '</td></tr>').join('') : '') +
+      '</table></div><div class="note">Each brand uses its own calculator’s inputs and pricing' + (MODE === 'edit' && pricing.mode === 'group' ? ' (group pricing applied)' : '') + '. Brands priced on another basis (full or hybrid coverage) count their net value.</div></div>';
+  }
+  function viewBar() {
+    return '<div class="bar noprint" style="margin-top:18px"><span class="seg" id="dispSeg"><button type="button" data-v="monthly" class="' + (disp === 'monthly' ? 'on' : '') + '">Monthly</button><button type="button" data-v="annual" class="' + (disp === 'annual' ? 'on' : '') + '">Annual</button></span></div>';
+  }
+
+  // ── print pages: cover + a page per brand ──
+  function printPages() {
+    const { live } = totals();
+    $('cover').innerHTML = '<div class="cover">' + (G.logo ? '<img class="big" alt="" src="' + esc(G.logo) + '">' : '') + '<h1>' + esc(G.name) + '</h1><div class="muted">ShipInsure ROI · All brands · ' + new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + '</div>' +
+      '<div class="strip">' + live.map(({ r }) => '<div>' + logo(r.logo, r.name) + esc(r.name) + '</div>').join('') + '</div></div>';
+    $('brandPages').innerHTML = live.map(({ r, x }) => {
+      const q = effQ(r), DEF = { attach: '68', share: '25' }, u = (k, s) => clean(q.get(k)) !== '' ? clean(q.get(k)) + s : DEF[k] ? DEF[k] + s : '—';
+      return '<section class="pg bp"><h2>' + logo(r.logo, r.name) + esc(r.name) + '</h2><div class="muted">' + esc(r.title || 'ROI calculator') + ' · per ' + (disp === 'annual' ? 'year' : 'month') + '</div><table>' +
+        [['Orders', int(x.orders)], ['AOV', money(x.aov)], ['Claims', q.get('claimstype') === 'count' ? u('claims', ' / ' + ((q.get('view') || 'monthly') === 'annual' ? 'yr' : 'mo')) : u('claims', '%')],
+         ['Attach rate', u('attach', '%')], ['Rev share', u('share', '%')], ['Protected orders', int(x.protectedOrders)], ['Premiums collected', money(x.premiumPool)],
+         ['Claims ShipInsure covers', money(x.claimsFunded)], ['Rev share to you', money(x.revShare)], ['Value to you', money(x.value)]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('') + '</table></section>';
+    }).join('');
+  }
+  async function downloadPng() {
+    const el = $('capture'); if (!el) return;
+    toast('Making the image…');
+    try {
+      if (!window.htmlToImage) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js'; s.onload = res; s.onerror = () => rej(new Error('image library didn’t load')); document.head.appendChild(s); });
+      document.body.classList.add('capturing');
+      const url = await htmlToImage.toPng(el, { pixelRatio: 2, backgroundColor: '#f5f6fb', filter: n => !(n.classList && n.classList.contains('noprint')) });
+      const a = document.createElement('a'); a.href = url; a.download = G.name + ' – ShipInsure Portfolio ROI.png'; a.click();
+    } catch (e) { toast('Couldn’t make the image: ' + (e.message || e)); }
+    document.body.classList.remove('capturing');
+  }
+  function printPdf() { printPages(); setTimeout(() => window.print(), 50); }
+
+  function paintHeader(sub) {
+    const ac = /^#[0-9a-f]{6}$/i.test(G.accent || '') ? G.accent : '#4a5fc1';
+    const shade = (h, f) => '#' + [1, 3, 5].map(i => Math.round(parseInt(h.substr(i, 2), 16) * f).toString(16).padStart(2, '0')).join('');
+    document.documentElement.style.setProperty('--accent', ac);
+    document.documentElement.style.setProperty('--accent-dark', shade(ac, .62));
+    $('gLogo').outerHTML = G.logo ? '<img class="glogo" id="gLogo" alt="" src="' + esc(G.logo) + '">' : '<div class="ginit" id="gLogo">' + esc(initials(G.name)) + '</div>';
+    $('gName').textContent = G.name;
+    $('gSub').innerHTML = sub || '';
+    document.title = G.name + ' · Portfolio ROI · ShipInsure';
+  }
+  const accentOf = m => { let b = m && m.bld; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = null; } } return (b && b.branding && (b.branding.accent2 || b.branding.accent)) || ''; };
+
+  // ══ Merchant view ══
+  async function bootView() {
+    let pf;
+    try { pf = await SIsb.loadConfig(ps.get('pf')); } catch (e) { pf = null; }
+    if (!pf || pf.kind !== 'portfolio') { $('app').innerHTML = '<div class="msg">This link isn’t working. Ask your ShipInsure rep for a new one.</div>'; $('gName').textContent = 'ShipInsure'; return; }
+    const d = pf.data || {};
+    disp = d.view === 'annual' ? 'annual' : 'monthly';
+    const gm = await SIsb.getMerchant(pf.merchant_ref).catch(() => null);
+    G = { id: pf.merchant_ref, name: (gm && gm.name) || pf.merchant || 'All brands', logo: (gm && gm.logo_path) || '', accent: accentOf(gm) };
+    const brands = (d.brands || []).filter(b => b.on !== false && b.calc);
+    ROWS = await Promise.all(brands.map(async b => {
+      const [c, m] = await Promise.all([SIsb.loadConfig(b.calc).catch(() => null), SIsb.getMerchant(b.ref).catch(() => null)]);
+      return { ref: b.ref, calc: b.calc, on: !!c, name: (m && m.name) || (c && c.merchant) || 'Brand', logo: (m && m.logo_path) || '', title: c && c.title, q: new URLSearchParams(((c && c.data) || {}).q || '') };
+    }));
+    paintHeader('');
+    // Tabs: All brands, then each brand's calc (in proposal.html, in the brand's look).
+    const ids = (ps.get('ids') || '').split(',').filter(Boolean), list = ids.length > 1 ? ids : [pf.id].concat(ROWS.filter(r => r.on).map(r => r.calc));
+    if (list.length > 1) {
+      const slug = ps.get('m'), ts = ps.get('ts');
+      const href = i => 'proposal.html?' + (slug ? 'm=' + encodeURIComponent(slug) : 'ids=' + encodeURIComponent(list.join(',')) + (ts ? '&ts=' + encodeURIComponent(ts) : '')) + '&opt=' + i;
+      const label = id => { if (id === pf.id) return pf.title || 'All brands'; const r = ROWS.find(x => x.calc === id); return r ? r.name : 'Option'; };
+      $('tabs').hidden = false;
+      $('tabs').innerHTML = '<span class="lead">Brands</span>' + list.map((id, i) => '<a href="' + esc(href(i)) + '" class="' + (id === pf.id ? 'on' : '') + '">' + esc(label(id)) + '</a>').join('');
+    }
+    $('hact').innerHTML = '<button class="btn" type="button" id="pngBtn">⬇ PNG</button><button class="btn" type="button" id="pdfBtn">🖨 PDF</button>';
+    $('pngBtn').onclick = downloadPng; $('pdfBtn').onclick = printPdf;
+    paintView();
+  }
+  function paintView() {
+    $('app').innerHTML = viewBar() + '<div id="capture">' + totalsHtml() + '</div>' +
+      '<div class="note noprint" style="text-align:center;margin-top:16px">Open a brand’s tab above for its full calculator' + (ps.get('m') || ps.get('ts') ? ', where you can change its numbers and save them' : '') + '.</div>';
+  }
+
+  // ══ Rep editor ══
+  async function bootEdit() {
+    const user = await SIsb.currentUser().catch(() => null);
+    if (!user) { $('gName').textContent = 'Portfolio calculator'; $('app').innerHTML = '<div class="msg"><b>Sign in to the Rep Hub first</b>, then reload this page.<br><br><a class="btn primary" href="https://drewshafe.github.io/si-rep-hub/" target="_blank" rel="noopener">Open the Rep Hub</a></div>'; return; }
+    let gid = ps.get('group'), pfRow = null;
+    if (ps.get('edit')) { pfRow = await SIsb.loadConfig(ps.get('edit')).catch(() => null); if (pfRow) gid = pfRow.merchant_ref; }
+    const fam = gid && SIsb.folderFamily ? await SIsb.folderFamily(gid) : null;
+    if (!fam) { $('gName').textContent = 'Portfolio calculator'; $('app').innerHTML = '<div class="msg">That group wasn’t found. Open the Portfolio calculator from a group in <b>Merchant Folders</b>.</div>'; return; }
+    const gm = await SIsb.getMerchant(fam.group.id).catch(() => null);
+    G = { id: fam.group.id, name: fam.group.name, logo: fam.group.logo_path || '', accent: accentOf(gm) };
+    const all = await SIsb.listConfigs({ all: true });
+    if (!pfRow) {
+      const mine = all.filter(c => String(c.merchant_ref) === String(G.id) && c.kind === 'portfolio').sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+      if (mine) pfRow = await SIsb.loadConfig(mine.id).catch(() => null);
+    }
+    const d = (pfRow && pfRow.data) || {};
+    if (pfRow) PF = { id: pfRow.id, title: pfRow.title || 'All brands' };
+    if (d.pricing) pricing = Object.assign(pricing, d.pricing);
+    const saved = {}; (d.brands || []).forEach(b => { saved[b.ref] = b; });
+    ROWS = fam.brands.map(b => {
+      const calcs = all.filter(c => String(c.merchant_ref) === String(b.id) && c.kind !== 'portfolio').sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)));
+      const s = saved[b.id], pick = s && calcs.some(c => c.id === s.calc) ? s.calc : (calcs[0] && calcs[0].id) || '';
+      return { ref: b.id, name: b.name, logo: b.logo_path || '', calcs: calcs.map(c => ({ id: c.id, title: c.title || 'Calculator' })), calc: pick, on: s ? s.on !== false : true, q: new URLSearchParams(''), orig: '' };
+    });
+    await Promise.all(ROWS.map(r => r.calc ? loadCalc(r, r.calc) : null));
+    disp = d.view === 'annual' || d.view === 'monthly' ? d.view : ((ROWS.find(r => r.calc) || {}).q || new URLSearchParams()).get('view') === 'annual' ? 'annual' : 'monthly';
+    paintHeader('Portfolio calculator · ' + ROWS.length + ' brand' + (ROWS.length === 1 ? '' : 's') + (PF ? ' · saved' : ''));
+    $('hact').innerHTML = '<button class="btn primary" type="button" id="saveBtn">💾 Save</button><button class="btn" type="button" id="linkBtn" title="Copy the merchant link: All brands first, then a tab per brand (each saves to its own calc)">📋 Merchant link</button>' +
+      '<button class="btn" type="button" id="shortBtn">🔗 Short link</button><button class="btn" type="button" id="prevBtn" title="See it as the merchant will">👁 Preview</button><button class="btn" type="button" id="pngBtn">⬇ PNG</button><button class="btn" type="button" id="pdfBtn">🖨 PDF</button>';
+    $('saveBtn').onclick = save; $('linkBtn').onclick = () => withSaved(copyLink); $('shortBtn').onclick = () => withSaved(shortLink);
+    $('prevBtn').onclick = () => { const w = window.open('', '_blank'); withSaved(async () => { const L = await merchantLink(); if (w) { w.opener = null; w.location = L; } else location.href = L; }).then(() => {}, () => { if (w) w.close(); }); };
+    $('pngBtn').onclick = downloadPng; $('pdfBtn').onclick = printPdf;
+    paintEdit();
+    addEventListener('beforeunload', e => { if (dirtyAny()) { e.preventDefault(); e.returnValue = ''; } });
+  }
+  async function loadCalc(r, id) {
+    if (!calcCache[id]) {
+      const c = await SIsb.loadConfig(id).catch(() => null);
+      calcCache[id] = { q: ((c && c.data) || {}).q || '', title: (c && c.title) || '', hash: ((c && c.data) || {}).hash || '', merchant: (c && c.merchant) || r.name };
+    }
+    const c = calcCache[id];
+    r.calc = id; r.q = new URLSearchParams(c.q); r.orig = r.q.toString(); r.title = c.title; r.hash = c.hash; r.merchant = c.merchant;
+  }
+  const isDirty = r => r.q.toString() !== r.orig;
+  const dirtyAny = () => ROWS.some(isDirty) || pricing._dirty || ROWS._dirty;
+  const FIELDS = [['orders', 'Orders'], ['aov', 'AOV'], ['claims', 'Claims'], ['premium', 'Premium'], ['attach', 'Attach'], ['share', 'Rev share']];
+  function unitOf(r, k) {
+    const q = r.q, v = (q.get('view') || 'monthly') === 'annual' ? '/yr' : '/mo';
+    if (k === 'orders') return v;
+    if (k === 'aov') return '$';
+    if (k === 'claims') return q.get('claimstype') === 'count' ? v : '%';
+    if (k === 'premium') { const t = q.get('template') || 'percentage'; return t === 'flat_dollar' || (t === 'full_coverage' && q.get('premt') === 'dollar') ? '$' : '%'; }
+    return '%';
+  }
+  function cellHtml(r, k) {
+    const t = r.q.get('template') || 'percentage', group = pricing.mode === 'group' && ['premium', 'attach', 'share'].includes(k);
+    if (k === 'premium' && !group && !['percentage', 'flat_dollar', 'full_coverage', 'hybrid_coverage'].includes(t)) return '<span class="tier" title="Priced with the template ' + esc(t) + ' (change it in the brand’s calculator)">Template</span>';
+    const val = group ? (clean(pricing[k]) || r.q.get(k) || '') : (r.q.get(k) || '');
+    return '<input type="text" data-k="' + k + '" value="' + esc(val) + '"' + (group ? ' disabled title="Group pricing"' : '') + ' placeholder="' + (k === 'attach' ? '68' : k === 'share' ? '25' : k === 'premium' ? '3' : '') + '"><span class="u">' + esc(unitOf(r, k)) + '</span>';
+  }
+  function paintEdit() {
+    $('app').innerHTML = '<div class="card noprint"><h2>Brands <span class="muted small">numbers from each brand’s calculator · edits save back to it</span></h2><div class="scroll"><table class="ed"><tr><th></th><th>Brand</th><th>Calculator</th>' + FIELDS.map(([, l]) => '<th>' + l + '</th>').join('') + '<th></th></tr>' +
+      ROWS.map((r, i) => '<tr data-i="' + i + '" class="' + (r.on ? '' : 'off') + '"><td><input type="checkbox" data-a="on" title="Include in the totals"' + (r.on ? ' checked' : '') + '></td>' +
+        '<td><span class="brand">' + logo(r.logo, r.name) + esc(r.name) + (isDirty(r) ? '<span class="dirty" title="Unsaved changes"></span>' : '') + '</span></td>' +
+        '<td>' + (r.calcs.length ? '<select data-a="calc">' + r.calcs.map(c => '<option value="' + esc(c.id) + '"' + (c.id === r.calc ? ' selected' : '') + '>' + esc(c.title) + '</option>').join('') + '</select>' : '<span class="muted small">None yet: Save makes one</span>') + '</td>' +
+        FIELDS.map(([k]) => '<td>' + cellHtml(r, k) + '</td>').join('') +
+        '<td>' + (r.calc ? '<a class="btn" style="padding:4px 8px" href="' + esc(BASE + 'proposal.html?id=' + encodeURIComponent(r.calc)) + '" target="_blank" rel="noopener" title="Open this brand’s calculator">↗</a>' : '') + '</td></tr>').join('') +
+      '</table></div>' +
+      '<div class="pricing"><span class="seg" id="priceSeg"><button type="button" data-v="own" class="' + (pricing.mode === 'own' ? 'on' : '') + '">Each brand’s own pricing</button><button type="button" data-v="group" class="' + (pricing.mode === 'group' ? 'on' : '') + '">One group pricing</button></span>' +
+        (pricing.mode === 'group' ? '<label class="f">Premium <input type="text" data-p="premium" value="' + esc(pricing.premium) + '" placeholder="3">%</label><label class="f">Attach <input type="text" data-p="attach" value="' + esc(pricing.attach) + '" placeholder="68">%</label><label class="f">Rev share <input type="text" data-p="share" value="' + esc(pricing.share) + '" placeholder="25">%</label><span class="muted small">Save applies it to every included brand’s calculator (as %-based pricing).</span>' : '') +
+      '</div></div>' + viewBar() + '<div id="capture">' + totalsHtml() + '</div>';
+  }
+  const repaintTotals = () => { const c = $('capture'); if (c) c.innerHTML = totalsHtml(); };
+  document.addEventListener('input', e => {
+    if (MODE !== 'edit') return;
+    const inp = e.target;
+    if (inp.dataset.p) { pricing[inp.dataset.p] = inp.value; pricing._dirty = true; ROWS.forEach((r, i) => { const tr = document.querySelector('tr[data-i="' + i + '"]'); const c = tr && tr.querySelector('input[data-k="' + inp.dataset.p + '"]'); if (c) c.value = inp.value; }); return repaintTotals(); }
+    const tr = inp.closest('tr[data-i]'); if (!tr || !inp.dataset.k) return;
+    const r = ROWS[+tr.dataset.i], v = clean(inp.value);
+    if (v === '') r.q.delete(inp.dataset.k); else r.q.set(inp.dataset.k, v);
+    if (!r.q.get('view')) r.q.set('view', disp);
+    const nm = tr.querySelector('.brand'); if (nm && !nm.querySelector('.dirty') && isDirty(r)) nm.insertAdjacentHTML('beforeend', '<span class="dirty" title="Unsaved changes"></span>');
+    repaintTotals();
+  });
+  document.addEventListener('change', async e => {
+    if (MODE !== 'edit') return;
+    const t = e.target, tr = t.closest('tr[data-i]'); if (!tr) return;
+    const r = ROWS[+tr.dataset.i];
+    if (t.dataset.a === 'on') { r.on = t.checked; ROWS._dirty = true; tr.classList.toggle('off', !r.on); return repaintTotals(); }
+    if (t.dataset.a === 'calc') {
+      if (isDirty(r) && !confirm('Switch calculators? Your unsaved edits to ' + r.name + ' will be lost.')) { t.value = r.calc; return; }
+      await loadCalc(r, t.value); ROWS._dirty = true; paintEdit();
+    }
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('#dispSeg button, #priceSeg button'); if (!b) return;
+    if (b.closest('#dispSeg')) { disp = b.dataset.v; ROWS._dirty = MODE === 'edit' ? true : ROWS._dirty; return MODE === 'edit' ? paintEdit() : paintView(); }
+    pricing.mode = b.dataset.v; pricing._dirty = true; paintEdit();
+  });
+
+  // 💾 Save: edited rows back to each brand's calc (new calcs for brands without one), then the portfolio.
+  let saving = null;
+  async function save() {
+    if (saving) return saving;
+    const btn = $('saveBtn'); btn.disabled = true; btn.textContent = 'Saving…';
+    saving = (async () => {
+      try {
+        for (const r of ROWS) {
+          const q = pricing.mode === 'group' && r.on ? effQ(r) : r.q;
+          const changed = q.toString() !== r.orig;
+          if (r.calc && changed) {
+            await SIsb.saveConfig({ id: r.calc, merchant: r.merchant || r.name, merchant_ref: r.ref, kind: 'proposal', title: r.title || '', data: { q: q.toString(), hash: r.hash || '' } });
+          } else if (!r.calc && hasNums(r)) {
+            if (!q.get('mname')) q.set('mname', r.name);
+            if (!q.get('template')) q.set('template', 'percentage');
+            const title = 'Protection';
+            const res = await SIsb.saveConfig({ merchant: r.name, merchant_ref: r.ref, kind: 'proposal', title, data: { q: q.toString(), hash: '' } });
+            r.calc = res.id; r.title = title; r.calcs.unshift({ id: res.id, title });
+          }
+          if (r.calc) { r.q = new URLSearchParams(q.toString()); r.orig = r.q.toString(); calcCache[r.calc] = { q: r.orig, title: r.title, hash: r.hash || '', merchant: r.merchant || r.name }; }
+        }
+        const p = { mode: pricing.mode, premium: pricing.premium, attach: pricing.attach, share: pricing.share };
+        const data = { v: 1, view: disp, pricing: p, brands: ROWS.map(r => ({ ref: r.ref, calc: r.calc || null, on: !!r.on })) };
+        const res = await SIsb.saveConfig({ id: PF && PF.id, merchant: G.name, merchant_ref: G.id, kind: 'portfolio', title: (PF && PF.title) || 'All brands', data });
+        PF = { id: res.id, title: (PF && PF.title) || 'All brands' };
+        pricing._dirty = false; ROWS._dirty = false;
+        paintHeader('Portfolio calculator · ' + ROWS.length + ' brand' + (ROWS.length === 1 ? '' : 's') + ' · saved');
+        paintEdit(); toast('Saved: the portfolio and each brand’s calculator');
+        return true;
+      } catch (x) {
+        const m = String((x && x.message) || x);
+        toast(/check constraint|kind/i.test(m) ? 'Portfolios need si-rep-hub/portfolio.sql run in Supabase first' : 'Couldn’t save: ' + m, 6000);
+        return false;
+      } finally { btn.disabled = false; btn.textContent = '💾 Save'; saving = null; }
+    })();
+    return saving;
+  }
+  async function withSaved(fn) { if (!PF || dirtyAny()) { if (!(await save())) return; } return fn(); }
+  const linkIds = () => [PF.id].concat(ROWS.filter(r => r.on && r.calc).map(r => r.calc));
+  async function merchantLink() {
+    const ids = linkIds();
+    let ts = '';
+    try {
+      const { data } = await (await SIsb.client()).from('configs').select('id, edit_token').in('id', ids);
+      const by = {}; (data || []).forEach(x => { if (x && x.edit_token) by[x.id] = String(x.edit_token); });
+      if (ids.some(id => by[id])) ts = '&ts=' + ids.map(id => by[id] || '').join(',');
+    } catch (x) {}
+    return BASE + 'proposal.html?ids=' + ids.join(',') + ts;
+  }
+  async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); toast(msg); } catch (x) { prompt('Copy this link:', t); } }
+  async function copyLink() { copyText(await merchantLink(), 'Merchant link copied: All brands + ' + (linkIds().length - 1) + ' brand tab' + (linkIds().length === 2 ? '' : 's')); }
+  const slugify = t => String(t || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  const code = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint8Array(4); crypto.getRandomValues(r); return [...r].map(v => a[v % a.length]).join(''); };
+  async function shortLink() {
+    const ids = linkIds(), c = await SIsb.client();
+    try {
+      const { data } = await c.from('short_links').select('slug, ids').eq('merchant_ref', G.id).order('created_at', { ascending: false });
+      const had = (data || []).find(x => (x.ids || []).join(',') === ids.join(','));
+      if (had) return copyText(BASE + had.slug, 'Short link copied: /' + had.slug);
+    } catch (x) {}
+    const k = code();
+    let name = prompt('Name for the link (letters, numbers, dashes). A short code is added so only people you send it to can open it:\n\n' + BASE.replace(/^https?:\/\//, '') + '<name>-' + k, slugify(G.name) || 'brands');
+    if (name === null) return;
+    name = slugify(name) || slugify(G.name) || 'brands';
+    for (let i = 0; i < 3; i++) {
+      const slug = name + '-' + (i ? code() : k);
+      const { error } = await c.from('short_links').insert({ slug: slug, ids: ids, merchant_ref: G.id });
+      if (!error) return copyText(BASE + slug, 'Short link copied: /' + slug);
+      if (/ids_ok|cardinality/i.test(error.message || '')) return toast('That’s ' + ids.length + ' calculators: short links hold 8 until si-rep-hub/portfolio.sql runs (then 16). Untick a brand, or use 📋 Merchant link.', 6500);
+      if (error.code !== '23505') return toast('Couldn’t make the short link: ' + (error.message || error));
+    }
+    toast('Couldn’t find a free name. Try another.');
+  }
+
+  // ?parity=1 (rep check): this engine vs the merchant calc for each brand's calc.
+  async function parity() {
+    const out = [];
+    for (const r of ROWS.filter(x => x.calc)) {
+      const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-2000px;width:900px;height:700px'; document.body.appendChild(f);
+      f.src = BASE + 'proposal.html?' + r.q.toString();
+      const got = await new Promise(res => { let n = 0; const t = setInterval(() => { const L = f.contentWindow && f.contentWindow._siLast; if (L || ++n > 80) { clearInterval(t); res(L || null); } }, 100); });
+      const e = SIROI.compute(r.q), bad = got ? ['premiumPool', 'claimsFunded', 'revShare', 'value'].filter(k => Math.abs((got[k] || 0) - (e[k] || 0)) > 0.01) : ['no result'];
+      out.push(r.name + ': ' + (bad.length ? 'differs on ' + bad.join(', ') : 'matches')); f.remove();
+    }
+    console.log('[portfolio parity]\n' + out.join('\n')); toast(out.join(' · '), 8000);
+  }
+
+  (MODE === 'view' ? bootView() : bootEdit().then(() => { if (ps.get('parity') === '1') parity(); }))
+    .catch(e => { $('app').innerHTML = '<div class="msg">Something went wrong: ' + esc(e.message || e) + '</div>'; });
+})();
+</script>
+</body>
+</html>

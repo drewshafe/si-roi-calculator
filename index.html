@@ -5010,7 +5010,7 @@
             try {
                 const u = await SIsb.currentUser();
                 if (!u) { list.innerHTML = '<div style="padding:10px;font-size:.7rem;color:#9aa1b2;">Sign in first (click ☁ Cloud Save).</div>'; return; }
-                siRenderFolders(await SIsb.listConfigs());
+                siRenderFolders((await SIsb.listConfigs()).filter(r => r.kind !== 'portfolio'));   // portfolios live in their group's folder
             } catch (err) { list.innerHTML = '<div style="padding:10px;font-size:.7rem;color:#c0392b;">' + _siEsc(err && err.message || String(err)) + '</div>'; }
             setTimeout(() => { document.addEventListener('click', function h(ev) { if (!list.contains(ev.target) && ev.target.id !== 'cloudFoldersBtn') { list.style.display = 'none'; document.removeEventListener('click', h); } }); }, 10);
         }
@@ -5051,6 +5051,8 @@
             if (!id || !window.SIsb) return false;
             try {
                 const row = await SIsb.loadConfig(id);
+                // A group's portfolio opens in the Portfolio calculator.
+                if (row && row.kind === 'portfolio') { location.replace('portfolio.html?edit=' + encodeURIComponent(id)); return new Promise(() => {}); }
                 const d = (row && row.data) || {};
                 window._SI_LOADED_ID = id;
                 // Which saved calc is open: the hub hands it to the Custom panel so its Save updates this row.
