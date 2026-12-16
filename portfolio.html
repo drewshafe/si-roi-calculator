@@ -17,7 +17,9 @@
                                               portfolio here; its brand tabs stay in proposal.html, each saving
                                               back to its own calc.
   The math is roi-engine.js (the merchant calc's, checked against it); totals add each included brand's figures.
-  ⬇ PNG = the All brands view; 🖨 PDF = print: a cover, the totals, then a page per brand.
+  ⬇ PNG = the All brands view. ⬇ PDF = one Letter page drawn from the numbers (totals, each brand side by side,
+  and what each brand assumes: avg premium, attach, claim rate, rev share), saved as a file: no print dialog, no
+  browser header/footer, no extension badges. ⬇ Sheet = the same numbers as a CSV (Excel, Numbers, Google Sheets).
 -->
 <style>
   :root { --ink:#1d2240; --muted:#6b7090; --line:#e4e6f0; --page:#f5f6fb; --card:#fff; --accent:#4a5fc1; --accent-soft:#eef0ff; --ok:#1c7c4d; --warn:#b5541c; }
@@ -96,38 +98,54 @@
   .msg b { color:var(--ink); }
   #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(30px); background:#1d2240; color:#fff; padding:10px 16px; border-radius:10px; font-weight:600; font-size:13px; opacity:0; transition:.2s; pointer-events:none; z-index:50; max-width:90vw; }
   #toast.show { opacity:1; transform:translateX(-50%); }
-  .print-only { display:none; }
   @media (max-width:720px) { .ph { flex-wrap:wrap; } .ph .hact { margin-left:0; justify-content:flex-start; } .hero .hv { font-size:30px; } .bars .br { grid-template-columns:110px 1fr 90px; } }
-  /* 🖨 PDF: a cover, the totals, then a page per brand */
-  @page { size: letter; margin: 14mm; }
+  /* Printing the page itself (⌘P): only the page's own parts, never anything an extension adds. */
+  @page { size: letter; margin: 12mm; }
   @media print {
+    html > :not(head):not(body), body > :not(#ph):not(#app) { display:none !important; }
     body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-    .noprint, .tabs, .ph .hact, #toast { display:none !important; }
-    .print-only { display:block; }
-    .pg { break-after:page; page-break-after:always; }
-    .pg:last-child { break-after:auto; page-break-after:auto; }
+    .noprint, .ph .hact { display:none !important; }
     .card, .kpi, .hero { break-inside:avoid; }
     .wrap { max-width:none; padding:0; }
   }
-  .cover { text-align:center; padding-top:110px; }
-  .cover img.big { max-width:260px; max-height:140px; object-fit:contain; }
-  .cover h1 { font-size:34px; margin:26px 0 4px; }
-  .cover .strip { display:flex; justify-content:center; gap:14px; flex-wrap:wrap; margin-top:40px; }
-  .cover .strip div { display:flex; flex-direction:column; align-items:center; gap:6px; font-weight:700; font-size:12px; width:110px; }
-  .cover .strip .lg, .cover .strip .li { width:64px; height:64px; border-radius:14px; font-size:18px; }
-  .bp h2 { display:flex; align-items:center; gap:12px; font-size:24px; margin:0 0 6px; }
-  .bp h2 .lg, .bp h2 .li { width:52px; height:52px; border-radius:12px; font-size:16px; }
-  .bp table { width:100%; border-collapse:collapse; margin-top:14px; }
-  .bp td { padding:8px 10px; border-bottom:1px solid var(--line); }
-  .bp td:last-child { text-align:right; font-weight:700; }
+  /* ⬇ PDF: one Letter page (816 × 1056 at 96 dpi), drawn off screen and saved as a file */
+  #pdfHost { position:fixed; left:-20000px; top:0; }
+  .sheet { width:816px; min-height:1056px; background:#fff; color:var(--ink); padding:38px 44px 28px; display:flex; flex-direction:column; font:12px/1.4 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; }
+  .sheet .sh-hd { display:flex; align-items:center; gap:14px; padding-bottom:14px; border-bottom:3px solid var(--accent); }
+  .sheet .sh-hd .glogo, .sheet .sh-hd .ginit { width:54px; height:54px; border-radius:12px; object-fit:contain; border:1px solid var(--line); background:#fff; }
+  .sheet .sh-hd .ginit { border:0; background:var(--accent-soft); color:var(--accent); font-weight:800; font-size:19px; display:flex; align-items:center; justify-content:center; }
+  .sheet .eyebrow { font-size:10px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
+  .sheet h1 { margin:1px 0 0; font-size:22px; line-height:1.2; }
+  .sheet .sub { color:var(--muted); font-size:11.5px; }
+  .sheet .sh-si { margin-left:auto; height:26px; }
+  .sheet .hero { margin-top:16px; padding:16px 20px; border-radius:14px; }
+  .sheet .hero .hv { font-size:32px; }
+  .sheet .hero .hs { font-size:12.5px; }
+  .sheet .hero .logos .lg, .sheet .hero .logos .li { width:30px; height:30px; }
+  .sheet .sh-kpis { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin-top:10px; }
+  .sheet .sh-kpis > div { border:1px solid var(--line); border-radius:10px; padding:9px 10px; }
+  .sheet .sh-kpis .kl { font-size:10px; color:var(--muted); font-weight:700; }
+  .sheet .sh-kpis .kv { font-size:16px; font-weight:800; margin-top:1px; }
+  .sheet .bars .br { grid-template-columns:170px 1fr 90px; padding:4px 0; font-size:12px; }
+  .sheet .bars .lg, .sheet .bars .li { width:22px; height:22px; border-radius:6px; font-size:9px; }
+  .sheet .bars .track { height:11px; }
+  .sheet h3 { font-size:13px; margin:18px 0 6px; }
+  .sheet h3 span { font-weight:600; color:var(--muted); font-size:11px; }
+  .sheet .tt { font-size:11.5px; }
+  .sheet .tt th { font-size:9.5px; padding:6px 6px; white-space:normal; vertical-align:bottom; }
+  .sheet .tt td { padding:6px; }
+  .sheet .tt .lg, .sheet .tt .li { width:22px; height:22px; border-radius:6px; font-size:9px; }
+  .sheet .tt .brand { gap:7px; min-width:0; }
+  .sheet .tt td.l { text-align:left; white-space:normal; color:var(--muted); }
+  .sheet .defs { margin-top:12px; font-size:10.5px; color:var(--muted); line-height:1.5; }
+  .sheet .defs b { color:var(--ink); }
+  .sheet .sh-ft { margin-top:auto; padding-top:14px; border-top:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; font-size:10px; color:var(--muted); }
 </style>
 </head>
 <body>
-<section id="cover" class="print-only pg"></section>
 <header class="ph" id="ph"><div class="ginit" id="gLogo">…</div><div><div class="eyebrow">ShipInsure ROI · All brands</div><h1 id="gName">Loading…</h1><div class="sub" id="gSub"></div></div><div class="hact" id="hact"></div></header>
 <nav class="tabs" id="tabs" hidden></nav>
 <main class="wrap" id="app"><div class="loading">Loading the portfolio…</div></main>
-<div id="brandPages" class="print-only"></div>
 <div id="toast"></div>
 <script src="sb.js"></script>
 <script src="portal-templates.js"></script>
@@ -171,8 +189,8 @@
   const hasNums = r => !!(r.q && clean(r.q.get('orders')) && clean(r.q.get('aov')));
   function totals() {
     const live = ROWS.filter(r => r.on && hasNums(r)).map(r => ({ r, x: resOf(r) }));
-    const t = { n: live.length, orders: 0, protectedOrders: 0, premiumPool: 0, claimsFunded: 0, revShare: 0, value: 0, extraRevenue: 0, currentCost: 0, gmv: 0 };
-    live.forEach(({ x }) => { ['orders', 'protectedOrders', 'premiumPool', 'claimsFunded', 'revShare', 'value', 'extraRevenue', 'currentCost'].forEach(k => { t[k] += x[k]; }); t.gmv += x.orders * x.aov; });
+    const t = { n: live.length, claims: 0, orders: 0, protectedOrders: 0, premiumPool: 0, claimsFunded: 0, revShare: 0, value: 0, extraRevenue: 0, currentCost: 0, gmv: 0 };
+    live.forEach(({ x }) => { ['orders', 'claims', 'protectedOrders', 'premiumPool', 'claimsFunded', 'revShare', 'value', 'extraRevenue', 'currentCost'].forEach(k => { t[k] += x[k]; }); t.gmv += x.orders * x.aov; });
     t.aov = t.orders ? t.gmv / t.orders : 0;
     t.kept = t.premiumPool ? t.extraRevenue / t.premiumPool * 100 : 0;
     return { t, live };
@@ -209,18 +227,88 @@
     return '<div class="bar noprint" style="margin-top:18px"><span class="seg" id="dispSeg"><button type="button" data-v="monthly" class="' + (disp === 'monthly' ? 'on' : '') + '">Monthly</button><button type="button" data-v="annual" class="' + (disp === 'annual' ? 'on' : '') + '">Annual</button></span></div>';
   }
 
-  // ── print pages: cover + a page per brand ──
-  function printPages() {
-    const { live } = totals();
-    $('cover').innerHTML = '<div class="cover">' + (G.logo ? '<img class="big" alt="" src="' + esc(G.logo) + '">' : '') + '<h1>' + esc(G.name) + '</h1><div class="muted">ShipInsure ROI · All brands · ' + new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + '</div>' +
-      '<div class="strip">' + live.map(({ r }) => '<div>' + logo(r.logo, r.name) + esc(r.name) + '</div>').join('') + '</div></div>';
-    $('brandPages').innerHTML = live.map(({ r, x }) => {
-      const q = effQ(r), DEF = { attach: '68', share: '25' }, u = (k, s) => clean(q.get(k)) !== '' ? clean(q.get(k)) + s : DEF[k] ? DEF[k] + s : '—';
-      return '<section class="pg bp"><h2>' + logo(r.logo, r.name) + esc(r.name) + '</h2><div class="muted">' + esc(r.title || 'ROI calculator') + ' · per ' + (disp === 'annual' ? 'year' : 'month') + '</div><table>' +
-        [['Orders', int(x.orders)], ['AOV', money(x.aov)], ['Claims', q.get('claimstype') === 'count' ? u('claims', ' / ' + ((q.get('view') || 'monthly') === 'annual' ? 'yr' : 'mo')) : u('claims', '%')],
-         ['Attach rate', u('attach', '%')], ['Rev share', u('share', '%')], ['Protected orders', int(x.protectedOrders)], ['Premiums collected', money(x.premiumPool)],
-         ['Claims ShipInsure covers', money(x.claimsFunded)], ['Rev share to you', money(x.revShare)], ['Value to you', money(x.value)]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('') + '</table></section>';
-    }).join('');
+  // ── ⬇ PDF and ⬇ Sheet: totals, each brand side by side, and what each brand assumes ──
+  const pct = v => (+((v || 0) * 100).toFixed(2)) + '%';
+  const money2 = n => '$' + (n || 0).toFixed(2);
+  function pricingText(r, x) {
+    const q = effQ(r), p = clean(q.get('premium')) || '3', minp = parseFloat(q.get('minp') || '') || 0;
+    if (x.mode === 'offset') return 'Returns Offset';
+    if (x.mode === 'full') return 'Full coverage (you cover every order)';
+    if (x.mode === 'hybrid') return 'Hybrid coverage';
+    if (x.template === 'percentage') return p + '% of order value' + (minp ? ', min ' + money2(minp) : '');
+    if (x.template === 'flat_dollar') return '$' + p + ' per order';
+    return 'Tiered by order value';
+  }
+  function assumed(live, t) {
+    const rows = live.map(({ r, x }) => ({ r, x, pricing: pricingText(r, x), avg: x.avgPremium, attach: x.mode === 'full' ? 1 : x.attach, claim: x.claimsRate, share: x.mode === 'full' ? null : x.share, basis: x.mode === 'full' ? '' : effQ(r).get('grs') === '1' ? 'of premiums' : 'after claims' }));
+    const all = { avg: t.protectedOrders ? t.premiumPool / t.protectedOrders : 0, attach: t.orders ? t.protectedOrders / t.orders : 0, claim: t.orders ? t.claims / t.orders : 0 };
+    return { rows, all };
+  }
+  const periodWord = () => disp === 'annual' ? 'year' : 'month';
+  const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  function sheetHtml() {
+    const { t, live } = totals(), A = assumed(live, t);
+    const gl = G.logo ? '<img class="glogo" alt="" src="' + esc(G.logo) + '">' : '<div class="ginit">' + esc(initials(G.name)) + '</div>';
+    const kpi = (l, v) => '<div><div class="kl">' + l + '</div><div class="kv">' + v + '</div></div>';
+    const br = r => '<span class="brand">' + logo(r.logo, r.name) + esc(r.name) + '</span>';
+    return '<div class="sheet" id="pdfSheet">' +
+      '<div class="sh-hd">' + gl + '<div><div class="eyebrow">ShipInsure ROI · All brands</div><h1>' + esc(G.name) + '</h1><div class="sub">' + t.n + ' brand' + (t.n === 1 ? '' : 's') + ' · figures per ' + periodWord() + ' · ' + today() + '</div></div>' +
+        '<img class="sh-si" alt="ShipInsure" src="' + esc(BASE + 'shipinsure-logo-dark.png') + '"></div>' +
+      '<div class="hero"><div><div class="hl">Value to ' + esc(G.name) + '</div><div class="hv">' + money(t.value) + ' <span style="font-size:16px;font-weight:700;opacity:.85">/ ' + per() + '</span></div>' +
+        '<div class="hs">' + (t.premiumPool > 0 ? Math.round(t.kept) + '% of premiums come back to you · ' : '') + (disp === 'annual' ? money(t.value / 12) + ' a month' : money(t.value * 12) + ' a year') + '</div></div>' +
+        '<div class="logos">' + live.map(({ r }) => logo(r.logo, r.name)).join('') + '</div></div>' +
+      '<div class="sh-kpis">' + kpi('Orders / ' + per(), int(t.orders)) + kpi('Protected orders', int(t.protectedOrders)) + kpi('Premiums collected', money(t.premiumPool)) + kpi('Claims covered', money(t.claimsFunded)) + kpi('Rev share to you', money(t.revShare)) + '</div>' +
+      '<h3>Value by brand <span>/ ' + per() + '</span></h3><div class="bars">' + live.slice().sort((a, b) => b.x.value - a.x.value).map(({ r, x }) => '<div class="br">' + br(r) +
+        '<div class="track"><div class="fill" style="width:' + Math.max(1, Math.abs(x.value) / Math.max(1, ...live.map(l => Math.abs(l.x.value))) * 100).toFixed(1) + '%"></div></div><div class="amt">' + money(x.value) + '</div></div>').join('') + '</div>' +
+      '<h3>Side by side <span>/ ' + per() + '</span></h3><table class="tt"><tr><th>Brand</th><th>Orders</th><th>AOV</th><th>Protected orders</th><th>Premiums</th><th>Claims covered</th><th>Rev share</th><th>Value to you</th></tr>' +
+        live.map(({ r, x }) => '<tr><td>' + br(r) + '</td><td>' + int(x.orders) + '</td><td>' + money(x.aov) + '</td><td>' + int(x.protectedOrders) + '</td><td>' + money(x.premiumPool) + '</td><td>' + money(x.claimsFunded) + '</td><td>' + money(x.revShare) + '</td><td><b>' + money(x.value) + '</b></td></tr>').join('') +
+        '<tr class="tot"><td>All brands</td><td>' + int(t.orders) + '</td><td>' + money(t.aov) + '</td><td>' + int(t.protectedOrders) + '</td><td>' + money(t.premiumPool) + '</td><td>' + money(t.claimsFunded) + '</td><td>' + money(t.revShare) + '</td><td>' + money(t.value) + '</td></tr></table>' +
+      '<h3>What each brand assumes</h3><table class="tt"><tr><th>Brand</th><th style="text-align:left">Pricing</th><th>Avg premium / order</th><th>Attach rate</th><th>Claim rate</th><th>Rev share</th></tr>' +
+        A.rows.map(a => '<tr><td>' + br(a.r) + '</td><td class="l">' + esc(a.pricing) + '</td><td>' + money2(a.avg) + '</td><td>' + pct(a.attach) + '</td><td>' + pct(a.claim) + '</td><td>' + (a.share == null ? '—' : pct(a.share) + ' <span class="muted" style="font-size:10px">' + a.basis + '</span>') + '</td></tr>').join('') +
+        '<tr class="tot"><td>All brands</td><td class="l" style="color:inherit">weighted by orders</td><td>' + money2(A.all.avg) + '</td><td>' + pct(A.all.attach) + '</td><td>' + pct(A.all.claim) + '</td><td></td></tr></table>' +
+      '<div class="defs"><b>Avg premium</b>: what a shopper pays to protect an order. <b>Attach rate</b>: the share of orders that add protection. <b>Claim rate</b>: claims as a share of orders. <b>Rev share</b>: your cut of the premiums, after claims are paid or of all premiums, as marked. Each brand uses its own calculator’s inputs' + (MODE === 'edit' && pricing.mode === 'group' ? ' with one group pricing' : '') + '.</div>' +
+      '<div class="sh-ft"><span>Prepared by ShipInsure · ' + today() + '</span><span>Estimates from the numbers above; actual results depend on your orders and claims.</span></div>' +
+    '</div>';
+  }
+  const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('a library didn’t load')); document.head.appendChild(s); });
+  const H2I = 'https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js', JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+  const fileBase = () => (String(G.name).replace(/[\\/:*?"<>|]+/g, '').trim() || 'Brands') + ' – ShipInsure Portfolio ROI';
+  let pdfBusy = false;
+  async function downloadPdf() {
+    if (pdfBusy) return; pdfBusy = true;
+    if (!totals().live.length) { pdfBusy = false; return toast('Add each brand’s orders and AOV first'); }
+    toast('Making the PDF…', 30000);
+    const host = document.createElement('div'); host.id = 'pdfHost';
+    try {
+      if (!window.htmlToImage) await loadScript(H2I);
+      if (!window.jspdf) await loadScript(JSPDF);
+      host.innerHTML = sheetHtml(); document.body.appendChild(host);
+      const el = host.firstElementChild;
+      await Promise.all([...el.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+      const W = el.offsetWidth, H = el.offsetHeight;
+      const url = await htmlToImage.toPng(el, { pixelRatio: 2.5, backgroundColor: '#ffffff', width: W, height: H });
+      const pdf = new jspdf.jsPDF({ unit: 'pt', format: 'letter', compress: true }), pw = 612, ph = 792;
+      let w = pw, h = H * pw / W; if (h > ph) { h = ph; w = W * ph / H; }   // always one page
+      pdf.addImage(url, 'PNG', (pw - w) / 2, 0, w, h, undefined, 'FAST');
+      pdf.setProperties({ title: G.name + ' · Portfolio ROI · ShipInsure', author: 'ShipInsure', creator: 'ShipInsure' });
+      pdf.save(fileBase() + '.pdf');
+      toast('PDF saved');
+    } catch (e) { toast('Couldn’t make the PDF: ' + (e.message || e), 6000); }
+    host.remove(); pdfBusy = false;
+  }
+  function downloadSheet() {
+    const { t, live } = totals(), A = assumed(live, t);
+    if (!live.length) return toast('Add each brand’s orders and AOV first');
+    const P = periodWord(), r0 = n => Math.round(n || 0), r2 = n => +(n || 0).toFixed(2), p2 = v => +((v || 0) * 100).toFixed(2);
+    const head = ['Brand', 'Pricing', 'Avg premium per order ($)', 'Attach rate (%)', 'Claim rate (%)', 'Rev share (%)', 'Rev share basis', 'Orders / ' + P, 'AOV ($)', 'Protected orders / ' + P, 'Premiums collected ($ / ' + P + ')', 'Claims ShipInsure covers ($ / ' + P + ')', 'Rev share to you ($ / ' + P + ')', 'Value to you ($ / ' + P + ')'];
+    const rows = A.rows.map(a => [a.r.name, a.pricing, r2(a.avg), p2(a.attach), p2(a.claim), a.share == null ? '' : p2(a.share), a.basis, r0(a.x.orders), r2(a.x.aov), r0(a.x.protectedOrders), r0(a.x.premiumPool), r0(a.x.claimsFunded), r0(a.x.revShare), r0(a.x.value)]);
+    rows.push(['All brands', 'weighted by orders', r2(A.all.avg), p2(A.all.attach), p2(A.all.claim), '', '', r0(t.orders), r2(t.aov), r0(t.protectedOrders), r0(t.premiumPool), r0(t.claimsFunded), r0(t.revShare), r0(t.value)]);
+    const lines = [['ShipInsure ROI · All brands', G.name], ['Figures per', P], ['Date', today()], [], head].concat(rows);
+    const cell = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const blob = new Blob(['﻿' + lines.map(l => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileBase() + '.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Sheet saved (opens in Excel, Numbers or Google Sheets)');
   }
   async function downloadPng() {
     const el = $('capture'); if (!el) return;
@@ -233,7 +321,6 @@
     } catch (e) { toast('Couldn’t make the image: ' + (e.message || e)); }
     document.body.classList.remove('capturing');
   }
-  function printPdf() { printPages(); setTimeout(() => window.print(), 50); }
 
   function paintHeader(sub) {
     const ac = /^#[0-9a-f]{6}$/i.test(G.accent || '') ? G.accent : '#4a5fc1';
@@ -271,8 +358,8 @@
       $('tabs').hidden = false;
       $('tabs').innerHTML = '<span class="lead">Brands</span>' + list.map((id, i) => '<a href="' + esc(href(i)) + '" class="' + (id === pf.id ? 'on' : '') + '">' + esc(label(id)) + '</a>').join('');
     }
-    $('hact').innerHTML = '<button class="btn" type="button" id="pngBtn">⬇ PNG</button><button class="btn" type="button" id="pdfBtn">🖨 PDF</button>';
-    $('pngBtn').onclick = downloadPng; $('pdfBtn').onclick = printPdf;
+    $('hact').innerHTML = '<button class="btn" type="button" id="pngBtn">⬇ PNG</button><button class="btn" type="button" id="pdfBtn" title="One page: totals, each brand, and what each assumes">⬇ PDF</button><button class="btn" type="button" id="csvBtn" title="The same numbers as a spreadsheet (CSV)">⬇ Sheet</button>';
+    $('pngBtn').onclick = downloadPng; $('pdfBtn').onclick = downloadPdf; $('csvBtn').onclick = downloadSheet;
     paintView();
   }
   function paintView() {
@@ -308,10 +395,10 @@
     disp = d.view === 'annual' || d.view === 'monthly' ? d.view : ((ROWS.find(r => r.calc) || {}).q || new URLSearchParams()).get('view') === 'annual' ? 'annual' : 'monthly';
     paintHeader('Portfolio calculator · ' + ROWS.length + ' brand' + (ROWS.length === 1 ? '' : 's') + (PF ? ' · saved' : ''));
     $('hact').innerHTML = '<button class="btn primary" type="button" id="saveBtn">💾 Save</button><button class="btn" type="button" id="linkBtn" title="Copy the merchant link: All brands first, then a tab per brand (each saves to its own calc)">📋 Merchant link</button>' +
-      '<button class="btn" type="button" id="shortBtn">🔗 Short link</button><button class="btn" type="button" id="prevBtn" title="See it as the merchant will">👁 Preview</button><button class="btn" type="button" id="pngBtn">⬇ PNG</button><button class="btn" type="button" id="pdfBtn">🖨 PDF</button>';
+      '<button class="btn" type="button" id="shortBtn">🔗 Short link</button><button class="btn" type="button" id="prevBtn" title="See it as the merchant will">👁 Preview</button><button class="btn" type="button" id="pngBtn">⬇ PNG</button><button class="btn" type="button" id="pdfBtn" title="One page: totals, each brand, and what each assumes">⬇ PDF</button><button class="btn" type="button" id="csvBtn" title="The same numbers as a spreadsheet (CSV)">⬇ Sheet</button>';
     $('saveBtn').onclick = save; $('linkBtn').onclick = () => withSaved(copyLink); $('shortBtn').onclick = () => withSaved(shortLink);
     $('prevBtn').onclick = () => { const w = window.open('', '_blank'); withSaved(async () => { const L = await merchantLink(); if (w) { w.opener = null; w.location = L; } else location.href = L; }).then(() => {}, () => { if (w) w.close(); }); };
-    $('pngBtn').onclick = downloadPng; $('pdfBtn').onclick = printPdf;
+    $('pngBtn').onclick = downloadPng; $('pdfBtn').onclick = downloadPdf; $('csvBtn').onclick = downloadSheet;
     paintEdit();
     addEventListener('beforeunload', e => { if (dirtyAny()) { e.preventDefault(); e.returnValue = ''; } });
   }

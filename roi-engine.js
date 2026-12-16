@@ -5,7 +5,8 @@
  *   SIROI.compute(q)  q = a calc's saved params (URLSearchParams or its string)
  *   → { view, mode: 'standard'|'hybrid'|'full'|'offset', orders, protectedOrders, avgPremium, premiumPool,
  *       claims, claimsFunded, revShare, returnsOffset, cashbackRedeemed, extraRevenue, currentCost,
- *       keptPct, value }   (money per month or year, as the calc's view)
+ *       keptPct, value, attach, claimsRate, share }   (money per month or year, as the calc's view;
+ *       attach / claimsRate / share are the rates it used, as fractions)
  *   SIROI.TEMPLATES   the calc's pricing templates (Merchant Portal ones added when portal-templates.js is loaded)
  */
 (function () {
@@ -226,7 +227,8 @@
     const mode = rom ? 'offset' : pCov;
     const value = pCov === 'full' ? -netCost : pCov === 'hybrid' ? hybridNet : extra;
     return { view, mode, template, orders, aov, protectedOrders, avgPremium, premiumPool, claims: totalClaims, claimsFunded: siFunded,
-      revShare, returnsOffset, cashbackRedeemed, extraRevenue: extra, currentCost, keptPct, value, merchantPremiumCost, netCost, hoursFreed, laborSaved };
+      revShare, returnsOffset, cashbackRedeemed, extraRevenue: extra, currentCost, keptPct, value, merchantPremiumCost, netCost, hoursFreed, laborSaved,
+      attach, claimsRate, share };
   }
   // ── A group's numbers, as the Portfolio calculator shows them (for the portfolio deck and the group
   // one-pager). Needs sb.js with a signed-in rep. The group's latest portfolio picks each brand's calc and
