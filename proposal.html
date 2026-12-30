@@ -1060,6 +1060,7 @@
     <script src="pdf-export.js" defer></script>
 </head>
 <body>
+    <script src="cover.js"></script>
     <div class="proposal-layout">
 
         <!-- ── Left Panel: Inputs ── -->
@@ -3226,12 +3227,14 @@
             // Link-only keys never come from a saved calc (the link being opened supplies its own).
             let q = (() => { const s = new URLSearchParams(d.q || ''); ['id', 't', 'ids', 'opt', 'ts', 'm'].forEach(k => s.delete(k)); return s.toString(); })();
             let logo = (row && row.logo_path) || null;
+            window._SI_FOLDER = { updated: (row && row.updated_at) || '' };   // the cover screen's merchant details (cover.js)
             // Merchant-folder branding (single source): a scenario stores params only,
             // so pull the merchant's bld + logo and inject them for applyCustomBuild.
             if (row && row.merchant_ref) {
                 try {
                     const m = await SIsb.getMerchant(row.merchant_ref);
                     if (m) {
+                        window._SI_FOLDER.name = m.name || ''; window._SI_FOLDER.logo = m.logo_path || '';
                         if (m.bld && !/[?&]bld=/.test(q)) q += (q ? '&' : '') + 'bld=' + encodeURIComponent(JSON.stringify(m.bld));
                         // The calc's own logo (calcLogo, set in Custom Build) first, else the folder logo.
                         let mb = m.bld; if (typeof mb === 'string') { try { mb = JSON.parse(mb); } catch (e) { mb = null; } }
@@ -3380,6 +3383,7 @@
 
         document.addEventListener('DOMContentLoaded', async function() {
             await siHydrateFromId();
+            if (window.SICover) window.SICover.start();   // ?cover=1: the ROI summary page first
             const urlPs = new URLSearchParams(window.location.search);
             if (urlPs.get('theme') === 'midnight') document.body.classList.add('theme-midnight');
             // Optimized Compact layout — carried in the link (?disp=compact) by the rep calc /
