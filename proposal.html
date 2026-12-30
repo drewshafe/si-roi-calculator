@@ -2770,8 +2770,7 @@
                 // Full Coverage compact shows Claim/Costs Covered as a strip box — drop the dup row.
                 if (d.coverageType === 'full') {
                     coErBody.querySelectorAll('.er-line').forEach(r => {
-                        const k = (r.querySelector('.er-k') || {}).textContent || '';
-                        if (/costs covered/i.test(k)) r.style.display = 'none';
+                        if (/^(fClaims|fReturns)$/.test(r.getAttribute('data-er') || '')) r.style.display = 'none';   // by id: labels can be renamed
                     });
                 }
             }
@@ -2815,8 +2814,9 @@
                 const fH = h => (Math.round(h * 10) / 10).toLocaleString('en-US') + ' hrs';
                 const _pw = (window._urlView === 'annual') ? 'year' : 'month';
                 const _annual = (window._urlView === 'annual');
-                const rowH = (k, v, col) => `<div class="er-line"><span class="er-k">${k}</span><span class="er-v"${col ? ' style="color:' + col + '"' : ''}>${v}</span></div>`;
-                const _hero = `<div class="er-value-row"><div class="rc-total positive" id="r-extraRevenue">${fH(d.agentHoursFreed || 0)}</div><div class="er-value-sub">agent hours freed / ${_pw}</div></div>`;
+                // data-er = the row's id: Custom Build edits each row's label / style by it (cb-layout.js).
+                const rowH = (er, k, v, col) => `<div class="er-line" data-er="${er}"><span class="er-k" data-erk>${k}</span><span class="er-v" data-erv${col ? ' style="color:' + col + '"' : ''}>${v}</span></div>`;
+                const _hero = `<div class="er-value-row" data-er="fTotal"><div class="rc-total positive" id="r-extraRevenue" data-erv>${fH(d.agentHoursFreed || 0)}</div><div class="er-value-sub" data-erk>agent hours freed / ${_pw}</div></div>`;
                 if (d.coverageType === 'full') {
                     // Insurance framing: the premium is a cost; it buys claims covered + (returns) +
                     // CS labor. Bottom line is the Net Cost of ShipInsure.
@@ -2824,14 +2824,14 @@
                     const _premLbl = (_annual ? 'Annual' : 'Monthly') + ' premiums paid';
                     const _nc = d.netCostOfSI || 0;
                     el.innerHTML = _hero +
-                        rowH('Shipping tickets deflected', fmtNum(Math.round(d.deflectedTickets || 0))) +
-                        rowH('Claim costs covered', fc(d.coveredClaimLossAvoided || 0), '#1f9d63') +
-                        (d.returnsEnabled ? rowH('Return costs covered (labels + portal)', fc(d.totalReturnsOffset || 0), '#1f9d63') : '') +
-                        rowH('CS labor saved', fc(d.csLaborSaved || 0), '#1f9d63') +
-                        rowH(_premLbl, '− ' + fc(d.merchantPremiumCost || 0), '#dc3545') +
+                        rowH('fTickets', 'Shipping tickets deflected', fmtNum(Math.round(d.deflectedTickets || 0))) +
+                        rowH('fClaims', 'Claim costs covered', fc(d.coveredClaimLossAvoided || 0), '#1f9d63') +
+                        (d.returnsEnabled ? rowH('fReturns', 'Return costs covered (labels + portal)', fc(d.totalReturnsOffset || 0), '#1f9d63') : '') +
+                        rowH('fCs', 'CS labor saved', fc(d.csLaborSaved || 0), '#1f9d63') +
+                        rowH('fPrem', _premLbl, '− ' + fc(d.merchantPremiumCost || 0), '#dc3545') +
                         (d.fcBelowLossRatio
-                            ? rowH('Net Cost of ShipInsure (plan)', fc(d.fcPlanCost || 0), '#1f2430')
-                            : rowH('Net Cost of ShipInsure', (_nc > 0 ? '' : '+ ') + fc(Math.abs(_nc)), _nc > 0 ? '#dc3545' : '#1f9d63'));
+                            ? rowH('fNet', 'Net Cost of ShipInsure (plan)', fc(d.fcPlanCost || 0), '#1f2430')
+                            : rowH('fNet', 'Net Cost of ShipInsure', (_nc > 0 ? '' : '+ ') + fc(Math.abs(_nc)), _nc > 0 ? '#dc3545' : '#1f9d63'));
                     return;
                 }
                 // Hybrid: honest two-bucket net (mirrors the ROI builder).
@@ -2840,17 +2840,17 @@
                 if (_erLbl) _erLbl.textContent = 'With ShipInsure';
                 const _subH = (t) => '<div style="padding:2px 2px 4px;font-size:.78em;color:#9aa1ad;font-weight:600;">' + t + '</div>';
                 const _net = d.hybridNetValue || 0;
-                let _h = `<div class="er-value-row"><div class="rc-total positive" id="r-extraRevenue">${(_net < 0 ? '−' : '') + fc(Math.abs(_net))}</div><div class="er-value-sub">net of premiums you pay</div></div>`;
+                let _h = `<div class="er-value-row" data-er="hTotal"><div class="rc-total positive" id="r-extraRevenue" data-erv>${(_net < 0 ? '−' : '') + fc(Math.abs(_net))}</div><div class="er-value-sub" data-erk>net of premiums you pay</div></div>`;
                 _h += _subH('🟦 Opt-in · customer-funded (' + fmtNum(Math.round(d.optInOrders || 0)) + ' orders)');
-                _h += rowH('Claims funded', '+ ' + fc(d.hybOptInClaimsFunded || 0), '#1f9d63');
-                if ((d.revShareEarnedOptIn || 0) > 0) _h += rowH('Rev share earned', '+ ' + fc(d.revShareEarnedOptIn || 0), '#1f9d63');
+                _h += rowH('hOptClaims', 'Claims funded', '+ ' + fc(d.hybOptInClaimsFunded || 0), '#1f9d63');
+                if ((d.revShareEarnedOptIn || 0) > 0) _h += rowH('hOptShare', 'Rev share earned', '+ ' + fc(d.revShareEarnedOptIn || 0), '#1f9d63');
                 _h += _subH('🟩 Merchant-covered · you self-insure (' + fmtNum(Math.round(d.merchantCoveredOrders || 0)) + ' orders)');
-                _h += rowH('Claims covered (at COGS)', '+ ' + fc(d.hybMerchantClaimsCov || 0), '#1f9d63');
-                if ((d.merchantGrossPremium || 0) > 0) _h += rowH('Premiums you pay (net of rev share)', '− ' + fc(d.merchantNetCovered || 0), '#dc3545');
+                _h += rowH('hMcClaims', 'Claims covered (at COGS)', '+ ' + fc(d.hybMerchantClaimsCov || 0), '#1f9d63');
+                if ((d.merchantGrossPremium || 0) > 0) _h += rowH('hMcPrem', 'Premiums you pay (net of rev share)', '− ' + fc(d.merchantNetCovered || 0), '#dc3545');
                 if ((d.uncoveredOrders || 0) > 0) _h += _subH('⬜ Uncovered · declined opt-in (' + fmtNum(Math.round(d.uncoveredOrders)) + ' orders) — you still carry these');
-                if (d.returnsEnabled)  _h += rowH('Returns offset', '+ ' + fc(d.totalReturnsOffset || 0), '#1f9d63');
-                if (d.cashbackEnabled) _h += rowH('Cashback (est. redeemed)', '+ ' + fc(d.cashbackRedeemed || 0), '#1f9d63');
-                _h += rowH('Net with ShipInsure', (_net >= 0 ? '+ ' : '− ') + fc(Math.abs(_net)), _net >= 0 ? '#1f9d63' : '#dc3545');
+                if (d.returnsEnabled)  _h += rowH('returns', 'Returns offset', '+ ' + fc(d.totalReturnsOffset || 0), '#1f9d63');
+                if (d.cashbackEnabled) _h += rowH('cashback', 'Cashback (est. redeemed)', '+ ' + fc(d.cashbackRedeemed || 0), '#1f9d63');
+                _h += rowH('hNet', 'Net with ShipInsure', (_net >= 0 ? '+ ' : '− ') + fc(Math.abs(_net)), _net >= 0 ? '#1f9d63' : '#dc3545');
                 el.innerHTML = _h;
                 return;
             }
@@ -2862,22 +2862,22 @@
             const totalFunded = (d.extraRevenue || 0) - revShare;
             const hasRevShare = (d.revShareP || 0) > 0;
             const funded = [];
-            if (!d.returnsOffsetMode) funded.push({ name: 'Claims Funded', html: `<div class="er-line"><span class="er-k">Claims</span><span class="er-v">${fc(claims)}</span></div>` });
+            if (!d.returnsOffsetMode) funded.push({ name: 'Claims Funded', html: `<div class="er-line" data-er="claims"><span class="er-k" data-erk>Claims</span><span class="er-v" data-erv>${fc(claims)}</span></div>` });
             if (d.returnsEnabled) {
                 const badges = [];
                 if ((d.siCoveredLabels || 0) > 0)   badges.push('labels ' + fc(d.siCoveredLabels));
                 if ((d.siCoveredPlatform || 0) > 0) badges.push((d.returnsProvider ? d.returnsProvider.toLowerCase() : 'portal') + ' ' + fc(d.siCoveredPlatform));
                 const bhtml = badges.length ? `<span class="er-badges">${badges.map(t => `<span class="er-badge">${t}</span>`).join('')}</span>` : '';
-                funded.push({ name: 'Returns Offset', html: `<div class="er-line"><span class="er-k">Returns Offset${bhtml}</span><span class="er-v">${fc(returnsOffset)}</span></div>` });
+                funded.push({ name: 'Returns Offset', html: `<div class="er-line" data-er="returns"><span class="er-k" data-erk>Returns Offset${bhtml}</span><span class="er-v" data-erv>${fc(returnsOffset)}</span></div>` });
             }
-            if (d.cashbackEnabled) funded.push({ name: 'Cashback Rewards', html: `<div class="er-line"><span class="er-k">Cashback Rewards <span class="er-sub">(est. redeemed)</span></span><span class="er-v">${fc(cashback)}</span></div>` });
+            if (d.cashbackEnabled) funded.push({ name: 'Cashback Rewards', html: `<div class="er-line" data-er="cashback"><span class="er-k" data-erk>Cashback Rewards <span class="er-sub">(est. redeemed)</span></span><span class="er-v" data-erv>${fc(cashback)}</span></div>` });
             const fundedName = funded.length >= 2 ? 'Total Funded' : (funded[0] ? funded[0].name : 'Total Funded');
-            const totalHtml = funded.length >= 2 ? `<span class="er-fh-total">TOTAL = ${fc(totalFunded)}</span>` : '';
+            const totalHtml = funded.length >= 2 ? `<span class="er-fh-total" data-erv>TOTAL = ${fc(totalFunded)}</span>` : '';
             // The three toggleable/reorderable rows (Custom Build → Revenue/Cost Cards editor).
             const blocks = {
-                value: `<div class="er-value-row"><div class="rc-total positive" id="r-extraRevenue">${fc(d.extraRevenue || 0)}</div><div class="er-value-sub" id="p-erValueSub">${hasRevShare ? `(${fundedName} + Revenue Share)` : `(${fundedName})`}</div></div>`,
-                revshare: hasRevShare ? `<div class="er-revshare"><span class="er-k">Revenue Share</span><span class="er-v">${fc(revShare)}</span></div>` : '',
-                funded: `<div class="er-funded-head"><span class="er-fh-lbl">Funded by Premiums</span>${totalHtml}</div>` + funded.map(f => f.html).join('')
+                value: `<div class="er-value-row" data-er="total"><div class="rc-total positive" id="r-extraRevenue" data-erv>${fc(d.extraRevenue || 0)}</div><div class="er-value-sub" id="p-erValueSub" data-erk>${hasRevShare ? `(${fundedName} + Revenue Share)` : `(${fundedName})`}</div></div>`,
+                revshare: hasRevShare ? `<div class="er-revshare" data-er="revshare"><span class="er-k" data-erk>Revenue Share</span><span class="er-v" data-erv>${fc(revShare)}</span></div>` : '',
+                funded: `<div class="er-funded-head" data-er="fundedhead"><span class="er-fh-lbl" data-erk>Funded by Premiums</span>${totalHtml}</div>` + funded.map(f => f.html).join('')
             };
             const rows = (Array.isArray(window._cbCardRows) && window._cbCardRows.length)
                 ? window._cbCardRows

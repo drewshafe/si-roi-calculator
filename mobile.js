@@ -652,6 +652,7 @@
         const erBody = $('p-erBody');
         if (erBody && shown(erBody)) {
             erBody.querySelectorAll('.er-line, .er-revshare, .er-funded-head, :scope > div[style]').forEach(n => {
+                if (n.closest('[data-cbx-hide]')) return;   // a row the Custom Build hides
                 if (n.classList.contains('er-funded-head')) { lines.push('<div class="mv-line head"><span>' + esc(txt(n.querySelector('.er-fh-lbl'))) + '</span><span class="num">' + esc(txt(n.querySelector('.er-fh-total')).replace(/^TOTAL\s*=\s*/i, '')) + '</span></div>'); return; }
                 if (!n.classList.contains('er-line') && !n.classList.contains('er-revshare')) { lines.push('<div class="mv-line note">' + esc(txt(n)) + '</div>'); return; }
                 const k = n.querySelector('.er-k'), v = n.querySelector('.er-v');

@@ -66,6 +66,29 @@
     { k: 'returns',    label: 'Total Returns' },
     { k: 'cashback',   label: 'Cashback / Order' },
   ];
+  // Extra Revenue card rows (both pages tag them data-er="<k>", label data-erk, value data-erv).
+  // plan: which plan type draws the row. Edited per row in the build: cards.lines = [{k, v, label, note, style}].
+  const ER_ROWS = [
+    { k: 'total',      label: '(Claims Funded + Revenue Share)', name: 'Extra Revenue total', plan: 'standard' },
+    { k: 'revshare',   label: 'Revenue Share',       plan: 'standard' },
+    { k: 'fundedhead', label: 'Funded by Premiums',  name: 'Funded by Premiums (heading)', plan: 'standard' },
+    { k: 'claims',     label: 'Claims',              plan: 'standard' },
+    { k: 'fTotal',     label: 'agent hours freed / month', name: 'Agent hours total', plan: 'full' },
+    { k: 'fTickets',   label: 'Shipping tickets deflected', plan: 'full' },
+    { k: 'fClaims',    label: 'Claim costs covered', plan: 'full' },
+    { k: 'fReturns',   label: 'Return costs covered (labels + portal)', plan: 'full', when: 'Returns' },
+    { k: 'fCs',        label: 'CS labor saved',      plan: 'full' },
+    { k: 'fPrem',      label: 'Monthly premiums paid', plan: 'full' },
+    { k: 'fNet',       label: 'Net Cost of ShipInsure', plan: 'full' },
+    { k: 'hTotal',     label: 'net of premiums you pay', name: 'Net total', plan: 'hybrid' },
+    { k: 'hOptClaims', label: 'Claims funded',       name: 'Claims funded (opt-in)', plan: 'hybrid' },
+    { k: 'hOptShare',  label: 'Rev share earned',    plan: 'hybrid' },
+    { k: 'hMcClaims',  label: 'Claims covered (at COGS)', plan: 'hybrid' },
+    { k: 'hMcPrem',    label: 'Premiums you pay (net of rev share)', plan: 'hybrid' },
+    { k: 'returns',    label: 'Returns Offset',      plan: 'standard hybrid', when: 'Returns' },
+    { k: 'cashback',   label: 'Cashback Rewards',    plan: 'standard hybrid', when: 'Cashback' },
+    { k: 'hNet',       label: 'Net with ShipInsure', plan: 'hybrid' },
+  ];
   // Parts inside a block (selectors cover the merchant view, the rep calc and the compact twin).
   const PARTS = {
     hero:    { label: '.impact-label,.hero-label,.co2-lbl', value: '.impact-value,.hero-value,.co2-val', chips: '.impact-pct-line,.co2-pills > *', sub: '#revenueImpactSub,.impact-returns-note,.hero-sub' },
@@ -479,6 +502,8 @@
     css += 'body.cbx-edit [data-cbx-ex]>.cbx-bar{opacity:0;transition:opacity .12s;top:-10px;left:50%;transform:translateX(-50%);padding:2px 3px;font-size:10px;}';
     css += 'body.cbx-edit [data-cbx-ex]:hover>.cbx-bar,body.cbx-edit [data-cbx-ex].cbx-sel>.cbx-bar{opacity:1;}';
     css += 'body.cbx-edit [data-cbx-ex="section"]>.cbx-bar{left:auto;right:8px;transform:none;top:-11px;}';
+    css += 'body.cbx-edit [data-er]{position:relative;outline:1px dotted rgba(102,117,255,.45);outline-offset:1px;cursor:pointer;}body.cbx-edit [data-er]:hover{outline:1.5px solid rgba(102,117,255,.8);}';
+    css += 'body.cbx-edit [data-er]>.cbx-bar{opacity:0;transition:opacity .12s;top:-9px;left:50%;transform:translateX(-50%);padding:2px 3px;font-size:10px;}body.cbx-edit [data-er]:hover>.cbx-bar,body.cbx-edit [data-er].cbx-sel>.cbx-bar{opacity:1;}';
     css += 'body.cbx-edit [data-cbx-pill],body.cbx-edit [data-cbx-twin]{outline:1.5px dotted rgba(102,117,255,.6);outline-offset:1px;cursor:pointer;}';
     css += 'body.cbx-edit [data-cbx-pill]:hover,body.cbx-edit [data-cbx-twin]:hover{outline:2px solid rgba(102,117,255,.8);}';
     css += 'body.cbx-edit [data-cbk]:not(.lgc-host),body.cbx-edit [data-cbf],body.cbx-edit [data-cbx-pill]:not(.lgc-host),body.cbx-edit [data-cbx-twin]:not(.lgc-host):not(#coRedBox){position:relative;}';
@@ -826,6 +851,60 @@
     return wrap;
   }
 
+  // ── Extra Revenue card rows ── The pages redraw them on every recalc, so each row's label / hide is
+  // re-applied as they change (nothing runs unless the build edits a row). Styles are plain CSS by row id.
+  let ER = null, _erMo = null, _erOrig = {};
+  const erText = lab => [...lab.childNodes].find(n => n.nodeType === 3 && n.data.trim()) || null;
+  const erLab = row => row.hasAttribute('data-erk') ? row : row.querySelector('[data-erk]');
+  const erGone = k => { const l = ER && ER[k], f = ER && ER.funded; return !!((l && l.v === false) || (f && f.v === false && /^(fundedhead|claims|returns|cashback)$/.test(k))); };
+  function paintRows() {
+    if (!ER) return;
+    document.querySelectorAll('[data-er]').forEach(row => {
+      const k = row.getAttribute('data-er'), ln = ER[k], gone = erGone(k);
+      if (gone !== row.hasAttribute('data-cbx-hide')) { if (gone) row.setAttribute('data-cbx-hide', '1'); else row.removeAttribute('data-cbx-hide'); }
+      const lab = erLab(row), t = lab && erText(lab); if (!t) return;
+      const label = ln && typeof ln.label === 'string' ? ln.label.trim() : '';
+      if (!label) { if (lab.hasAttribute('data-er-set')) erRestore(lab, k); return; }
+      const want = viewText(label);
+      if (t.data.trim() !== want && t.data !== lab.getAttribute('data-er-set')) _erOrig[k] = t.data;   // the page's own words
+      const full = want + (/\s$/.test(_erOrig[k] || '') ? ' ' : '');
+      if (t.data !== full) t.data = full;
+      if (lab.getAttribute('data-er-set') !== full) lab.setAttribute('data-er-set', full);
+    });
+  }
+  function erRestore(lab, k) {
+    const t = erText(lab); if (t && _erOrig[k] != null && t.data === lab.getAttribute('data-er-set')) t.data = _erOrig[k];
+    lab.removeAttribute('data-er-set');
+  }
+  function clearRows() {
+    if (_erMo) { _erMo.disconnect(); _erMo = null; }
+    document.querySelectorAll('[data-er-set]').forEach(lab => { const row = lab.closest('[data-er]'); if (row) erRestore(lab, row.getAttribute('data-er')); });
+    ER = null;
+  }
+  function rowsCss(P, it) {
+    const L = (it && Array.isArray(it.lines) ? it.lines : []).filter(l => l && l.k && (l.v === false || l.note === false || (typeof l.label === 'string' && l.label.trim()) || (l.style && Object.keys(l.style).length)));
+    if (!L.length) return '';
+    ER = {}; L.forEach(l => { ER[l.k] = l; });
+    paintRows();
+    _erMo = new MutationObserver(paintRows);
+    [P.blocks.cards && P.blocks.cards(), document.querySelector(THEME_TWINS.cards)].forEach(e => { if (e) _erMo.observe(e, { childList: true, subtree: true, characterData: true }); });
+    const X = BOOST3 + ':not(#cbx-n4):not(#cbx-n5)';      // one row beats the card's row settings and themes
+    let css = '';
+    L.forEach(l => {
+      if (!ER_ROWS.some(r => r.k === l.k)) return;
+      const R = '[data-er="' + l.k + '"]' + X, K = R + ' [data-erk]', V = R + ' [data-erv]', st = l.style || {};
+      if (l.note === false) css += K + ' .er-sub,' + K + ' .er-badges{display:none !important;}';
+      if (okColor(st.bg)) css += LIGHT + R + '{background:' + st.bg + ' !important;border-radius:7px;padding-left:8px !important;padding-right:8px !important;}';
+      if (okColor(st.labelColor)) css += LIGHT + K + '{color:' + st.labelColor + ' !important;}';
+      if (okColor(st.valueColor)) css += LIGHT + V + '{color:' + st.valueColor + ' !important;}';
+      if (zoomOf(st.labelSize)) css += K + '{zoom:' + zoomOf(st.labelSize) + ';}';
+      if (zoomOf(st.valueSize)) css += V + '{zoom:' + zoomOf(st.valueSize) + ';}';
+      if (st.labelFont) { loadFont(st.labelFont); css += K + '{font-family:' + fontStack(st.labelFont) + ' !important;}'; }
+      if (st.valueFont) { loadFont(st.valueFont); css += V + '{font-family:' + fontStack(st.valueFont) + ' !important;}'; }
+    });
+    return css;
+  }
+
   // Deeper styling: Premiums You Keep / Upfront / Current Cost parts + their compact twins, the
   // output strip's pills (+ the compact strip boxes that mirror them), and label text overrides.
   function detailCss(P, layout, swap) {
@@ -841,6 +920,7 @@
         }
         css += partCss('[data-cbk="cards"]', PARTS.cards, it.style) + partCss(THEME_TWINS.cards, PARTS.cards, it.style);
         if (typeof it.label === 'string' && it.label.trim()) document.querySelectorAll(LABEL_TEXT.cards).forEach(e => overrideText(e, it.label.trim()));
+        css += rowsCss(P, it);
         return;
       }
       const tw = document.querySelector(TWINS[k]);
@@ -1183,7 +1263,7 @@
   }
 
   function clear(P) {
-    clearOverrides();
+    clearOverrides(); clearRows();
     // Compact twins back into the compact box; Billing Explained back under the breakdown
     ['upfront', 'cost'].forEach(k => { const ph = document.getElementById('cbx-home-' + k), tw = document.querySelector(TWINS[k]); if (ph && tw) ph.parentElement.insertBefore(tw, ph); if (ph) ph.remove(); });
     const bh = document.getElementById('cbx-billing-home'), bw = document.getElementById('cbx-billing');
@@ -1264,6 +1344,7 @@
   const labelOf = (g, k) => {
     if (g === 'f') { const f = FIELDS.find(x => x.k === k); return f ? f.label : k; }
     if (g === 'm') { const pl = PILLS.find(x => x.k === k); return pl ? pl.label : k; }
+    if (g === 'r') { const r = ER_ROWS.find(x => x.k === k); return r ? (r.name || r.label) : k; }
     if (g === 'x') { const ex = EXTRAS.find(x => x.k === k) || RETURNS.find(x => x.k === k); return ex ? ex.label : k === 'rsection' ? 'Returns inputs' : 'Additional Inputs'; }
     const b = BLOCKS.find(x => x.k === k); if (b) return b.label;
     const blk = ((CFG && CFG.blocks) || []).find(x => x.id === k);
@@ -1277,6 +1358,7 @@
   }
   function isHidden(g, k) {
     if (!CFG) return false;
+    if (g === 'r') return erGone(k);
     if (g === 'm') { const m = normLayout(CFG.layout, CFG.blocks).find(x => x.k === 'metrics'); const pl = m && (m.pills || []).find(x => x.k === k); return !!(pl && pl.v === false); }
     if (g === 'f') { const f = normInputs(CFG.inputs).fields.find(x => x.k === k); return !!(f && f.v === false); }
     if (g === 'x') {
@@ -1336,9 +1418,9 @@
       if (SEL && SEL.g === g && SEL.k === k) el.classList.add('cbx-sel');
     });
     // Output-strip pills, compact twins, Additional Inputs: style / hide only
-    document.querySelectorAll('[data-cbx-pill],[data-cbx-twin],[data-cbx-ex]').forEach(el => {
-      const pill = el.hasAttribute('data-cbx-pill'), ex = el.hasAttribute('data-cbx-ex');
-      const g = pill ? 'm' : ex ? 'x' : 'b', k = el.getAttribute(pill ? 'data-cbx-pill' : ex ? 'data-cbx-ex' : 'data-cbx-twin');
+    document.querySelectorAll('[data-cbx-pill],[data-cbx-twin],[data-cbx-ex],[data-er]').forEach(el => {
+      const pill = el.hasAttribute('data-cbx-pill'), ex = el.hasAttribute('data-cbx-ex'), er = el.hasAttribute('data-er');
+      const g = er ? 'r' : pill ? 'm' : ex ? 'x' : 'b', k = el.getAttribute(er ? 'data-er' : pill ? 'data-cbx-pill' : ex ? 'data-cbx-ex' : 'data-cbx-twin');
       const bar = document.createElement('div');
       bar.className = 'cbx-bar'; bar.setAttribute('data-g', g); bar.setAttribute('data-k', k);
       const hid = isHidden(g, k);
@@ -1355,7 +1437,7 @@
       // Results re-render (calculate) can replace block contents; put the toolbars back.
       _mo = new MutationObserver(() => {
         if (!EDIT) return;
-        const missing = [...document.querySelectorAll('[data-cbk],[data-cbf],[data-cbx-pill],[data-cbx-twin],[data-cbx-ex]')].some(el => !el.querySelector(':scope > .cbx-bar'));
+        const missing = [...document.querySelectorAll('[data-cbk],[data-cbf],[data-cbx-pill],[data-cbx-twin],[data-cbx-ex],[data-er]')].some(el => !el.querySelector(':scope > .cbx-bar'));
         if (missing) { clearTimeout(_mo._t); _mo._t = setTimeout(renderBars, 60); }
       });
       _mo.observe(document.body, { childList: true, subtree: true });
@@ -1368,6 +1450,7 @@
   function findEl(g, k) {
     const v = '"' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"';
     if (g === 'm') return document.querySelector('[data-cbx-pill=' + v + ']');
+    if (g === 'r') return [...document.querySelectorAll('[data-er=' + v + ']')].find(e => e.getClientRects().length) || null;
     if (g === 'x') return document.querySelector('[data-cbx-ex=' + v + ']');
     if (g === 'b') { const el = document.querySelector('[data-cbk=' + v + ']'); if (el && el.getClientRects().length) return el; return document.querySelector('[data-cbx-twin=' + v + ']') || el; }
     const a = g === 'f' ? 'data-cbf' : 'data-cbp';
@@ -1392,10 +1475,10 @@
       return;
     }
     if (e.target.closest && e.target.closest('.cbx-bar')) { e.preventDefault(); e.stopPropagation(); return; }
-    const host = e.target.closest && (e.target.closest('[data-cbx-ex]:not([data-cbx-ex="section"])') || e.target.closest('[data-cbf]') || e.target.closest('[data-cbx-ex]') || e.target.closest('[data-cbx-pill]') || e.target.closest('[data-cbx-twin]') || e.target.closest('[data-cbk]') || e.target.closest('[data-cbp]'));
+    const host = e.target.closest && (e.target.closest('[data-er]') || e.target.closest('[data-cbx-ex]:not([data-cbx-ex="section"])') || e.target.closest('[data-cbf]') || e.target.closest('[data-cbx-ex]') || e.target.closest('[data-cbx-pill]') || e.target.closest('[data-cbx-twin]') || e.target.closest('[data-cbk]') || e.target.closest('[data-cbp]'));
     if (!host) return;
-    const g = host.hasAttribute('data-cbx-ex') ? 'x' : host.hasAttribute('data-cbf') ? 'f' : host.hasAttribute('data-cbx-pill') ? 'm' : (host.hasAttribute('data-cbx-twin') || host.hasAttribute('data-cbk')) ? 'b' : 'p';
-    const k = g === 'x' ? host.getAttribute('data-cbx-ex') : g === 'f' ? host.getAttribute('data-cbf') : g === 'm' ? host.getAttribute('data-cbx-pill') : g === 'p' ? host.getAttribute('data-cbp') : (host.getAttribute('data-cbx-twin') || host.getAttribute('data-cbk'));
+    const g = host.hasAttribute('data-er') ? 'r' : host.hasAttribute('data-cbx-ex') ? 'x' : host.hasAttribute('data-cbf') ? 'f' : host.hasAttribute('data-cbx-pill') ? 'm' : (host.hasAttribute('data-cbx-twin') || host.hasAttribute('data-cbk')) ? 'b' : 'p';
+    const k = g === 'r' ? host.getAttribute('data-er') : g === 'x' ? host.getAttribute('data-cbx-ex') : g === 'f' ? host.getAttribute('data-cbf') : g === 'm' ? host.getAttribute('data-cbx-pill') : g === 'p' ? host.getAttribute('data-cbp') : (host.getAttribute('data-cbx-twin') || host.getAttribute('data-cbk'));
     // Buttons inside a block (breakdown toggles, %/# switches) keep working; selection rides along.
     SEL = { g, k };
     document.querySelectorAll('.cbx-sel').forEach(el => el.classList.remove('cbx-sel'));
@@ -1467,5 +1550,5 @@
   // Only used where a calc is being created (fresh rep calc, fresh Custom Build, a new folder look,
   // links marked lay=d). Never applied to a build or saved calc that exists already.
   const DEFAULT = {"branding":null,"layout":[{"k":"banner","v":true,"style":{"dim":60},"place":"header"},{"k":"metrics","v":true},{"k":"hero","v":true,"style":{},"theme":"liquid"},{"k":"upfront","v":true,"style":{"size":"l","shadow":"strong","labelSize":"l","pad":8,"bw":"2","radius":0,"mb":0},"theme":"liquid","useCompact":true},{"k":"cards","v":true},{"k":"cost","v":true},{"k":"returns","v":true},{"k":"cashback","v":true},{"k":"breakdown","v":true},{"k":"billing","v":true},{"k":"copylink","v":true},{"k":"pdf","v":true}],"blocks":[],"inputs":{"pos":"left","width":"normal","ordered":false,"fields":[{"k":"orders","v":true},{"k":"aov","v":true},{"k":"claims","v":true},{"k":"premium","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"}},{"k":"attach","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"},"label":"Take Rate %"},{"k":"share","v":true,"style":{"label":"#ffffff","labelSize":"s","bw":"2","bc":"#000000","bg":"#6675ff"}}],"extras":{"fields":[{"k":"cogs","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"COGS"},{"k":"aship","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"Avg Shipping"},{"k":"cs","v":true,"style":{"labelSize":"s","inputSize":"s"},"label":"CS Cost / Ticket"}],"style":{}},"returns":{"fields":[{"k":"rr","v":true},{"k":"arc","v":true},{"k":"rpc","v":true}]}},"display":{"phone":"","embed":""}};
-  window.SICB = { get DEFAULT() { return JSON.parse(JSON.stringify(DEFAULT)); }, apply, setEdit, FIELDS, EXTRAS, RETURNS, BLOCKS, PILLS, normLayout, normInputs, get cfg() { return CFG; } };
+  window.SICB = { get DEFAULT() { return JSON.parse(JSON.stringify(DEFAULT)); }, apply, setEdit, ER_ROWS, FIELDS, EXTRAS, RETURNS, BLOCKS, PILLS, normLayout, normInputs, get cfg() { return CFG; } };
 })();

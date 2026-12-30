@@ -1923,9 +1923,9 @@
                     </div>
                 </div>
                 <div class="co2-green-hd" id="coGreenHd">Extra Revenue With ShipInsure</div>
-                <div class="co2-green-valrow">
-                    <span class="co2-green-val" id="coErVal">$0</span>
-                    <span class="co2-green-sub" id="coErSub">(Total Funded + Revenue Share)</span>
+                <div class="co2-green-valrow" data-er="total" data-ertotal>
+                    <span class="co2-green-val" id="coErVal" data-erv>$0</span>
+                    <span class="co2-green-sub" id="coErSub" data-erk>(Total Funded + Revenue Share)</span>
                 </div>
                 <div id="coErBody"></div>
             </div>
@@ -2062,9 +2062,9 @@
                     <div class="card-header">
                         <h3>Extra Revenue With ShipInsure</h3>
                     </div>
-                    <div class="er-value-row">
-                        <div class="card-total positive" id="extraRevenue">$0</div>
-                        <div class="er-value-sub" id="erValueSub">(Total Funded + Revenue Share)</div>
+                    <div class="er-value-row" data-er="total" data-ertotal>
+                        <div class="card-total positive" id="extraRevenue" data-erv>$0</div>
+                        <div class="er-value-sub" id="erValueSub" data-erk>(Total Funded + Revenue Share)</div>
                     </div>
                     <div id="erBody"></div>
                     <div id="erLegacy" style="display:none;">
@@ -3990,46 +3990,46 @@
                 // Green card → "With ShipInsure": what the premium covers, netted to a real cost.
                 { const _h = document.querySelector('.result-card.positive .card-header h3'); if (_h) _h.textContent = 'With ShipInsure'; }
                 setTxt('extraRevenue', fH(agentHoursFreed));
-                setTxt('erValueSub', 'agent hours freed / ' + _perWord);
-                const _row = (k, v, col) => '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 2px;font-size:.9em;border-top:1px solid #eef0f6;"><span style="color:#6c757d;font-weight:700;">' + k + '</span><span style="font-weight:800;color:' + (col || '#1f2430') + ';">' + v + '</span></div>';
+                erTotalKey('fTotal'); setTxt('erValueSub', 'agent hours freed / ' + _perWord);
+                const _row = (er, k, v, col) => '<div data-er="' + er + '" style="display:flex;justify-content:space-between;gap:10px;padding:5px 2px;font-size:.9em;border-top:1px solid #eef0f6;"><span data-erk style="color:#6c757d;font-weight:700;">' + k + '</span><span data-erv style="font-weight:800;color:' + (col || '#1f2430') + ';">' + v + '</span></div>';
                 // Insurance framing: the premium is a cost; it buys claims covered + (returns) +
                 // CS labor. Bottom line is the Net Cost of ShipInsure, not "free value."
                 const _premLbl = (timeframe === 'annual' ? 'Annual' : 'Monthly') + ' premiums paid';
                 const _nc = netCostOfSI;
                 setHtml('erBody',
-                    _row('Shipping tickets deflected', formatNumber(Math.round(deflectedTickets)), '#4a5fc1') +
-                    _row('Claim costs covered', formatCurrency(coveredClaimLossAvoided), '#28a745') +
-                    (returnsEnabled ? _row('Return costs covered (labels + portal)', formatCurrency(totalReturnsOffset), '#28a745') : '') +
-                    _row('CS labor saved', formatCurrency(csLaborSaved), '#28a745') +
-                    _row(_premLbl, '− ' + formatCurrency(merchantPremiumCost), '#dc3545') +
+                    _row('fTickets', 'Shipping tickets deflected', formatNumber(Math.round(deflectedTickets)), '#4a5fc1') +
+                    _row('fClaims', 'Claim costs covered', formatCurrency(coveredClaimLossAvoided), '#28a745') +
+                    (returnsEnabled ? _row('fReturns', 'Return costs covered (labels + portal)', formatCurrency(totalReturnsOffset), '#28a745') : '') +
+                    _row('fCs', 'CS labor saved', formatCurrency(csLaborSaved), '#28a745') +
+                    _row('fPrem', _premLbl, '− ' + formatCurrency(merchantPremiumCost), '#dc3545') +
                     (fcBelowLossRatio
-                        ? _row('Net Cost of ShipInsure (plan)', formatCurrency(fcPlanCost), '#1f2430')
-                        : _row('Net Cost of ShipInsure', (_nc > 0 ? '' : '+ ') + formatCurrency(Math.abs(_nc)), _nc > 0 ? '#dc3545' : '#28a745')));
+                        ? _row('fNet', 'Net Cost of ShipInsure (plan)', formatCurrency(fcPlanCost), '#1f2430')
+                        : _row('fNet', 'Net Cost of ShipInsure', (_nc > 0 ? '' : '+ ') + formatCurrency(Math.abs(_nc)), _nc > 0 ? '#dc3545' : '#28a745')));
             } else if (cov === 'hybrid') {
                 // Honest two-bucket economics (replaces the old gross "Extra Revenue" that
                 // double-counted the merchant-covered rev share and ignored the premium paid).
                 //  🟦 Opt-in (customer-funded): claims funded + opt-in rev share = pure upside.
                 //  🟩 Merchant-covered (self-insured slice): claims covered at COGS − net premium.
                 // Headline + sub are overridden to the NET value with ShipInsure.
-                const _row = (k, v, col) => '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 2px;font-size:.9em;border-top:1px solid #eef0f6;"><span style="color:#6c757d;font-weight:700;">' + k + '</span><span style="font-weight:800;color:' + (col || '#1f2430') + ';">' + v + '</span></div>';
+                const _row = (er, k, v, col) => '<div data-er="' + er + '" style="display:flex;justify-content:space-between;gap:10px;padding:5px 2px;font-size:.9em;border-top:1px solid #eef0f6;"><span data-erk style="color:#6c757d;font-weight:700;">' + k + '</span><span data-erv style="font-weight:800;color:' + (col || '#1f2430') + ';">' + v + '</span></div>';
                 const _sub = (t) => '<div style="padding:1px 2px 4px;font-size:.78em;color:#9aa1ad;font-weight:600;">' + t + '</div>';
                 let _h = '';
                 _h += _sub('🟦 Opt-in · customer-funded (' + formatNumber(Math.round(optInOrders)) + ' orders)');
-                _h += _row('Claims funded', '+ ' + formatCurrency(hybOptInClaimsFunded), '#28a745');
-                if (revShareEarnedOptIn > 0) _h += _row('Rev share earned', '+ ' + formatCurrency(revShareEarnedOptIn), '#28a745');
+                _h += _row('hOptClaims', 'Claims funded', '+ ' + formatCurrency(hybOptInClaimsFunded), '#28a745');
+                if (revShareEarnedOptIn > 0) _h += _row('hOptShare', 'Rev share earned', '+ ' + formatCurrency(revShareEarnedOptIn), '#28a745');
                 _h += _sub('🟩 Merchant-covered · you self-insure (' + formatNumber(Math.round(merchantCoveredOrders)) + ' orders)');
-                _h += _row('Claims covered (at COGS)', '+ ' + formatCurrency(hybMerchantClaimsCov), '#28a745');
-                if (merchantGrossPremium > 0) _h += _row('Premiums you pay (net of rev share)', '− ' + formatCurrency(merchantNetCovered), '#dc3545');
+                _h += _row('hMcClaims', 'Claims covered (at COGS)', '+ ' + formatCurrency(hybMerchantClaimsCov), '#28a745');
+                if (merchantGrossPremium > 0) _h += _row('hMcPrem', 'Premiums you pay (net of rev share)', '− ' + formatCurrency(merchantNetCovered), '#dc3545');
                 if (uncoveredOrders > 0) _h += _sub('⬜ Uncovered · declined opt-in (' + formatNumber(Math.round(uncoveredOrders)) + ' orders) — you still carry these');
-                if (returnsEnabled)  _h += _row('Returns offset', '+ ' + formatCurrency(totalReturnsOffset), '#28a745');
-                if (cashbackEnabled) _h += _row('Cashback (est. redeemed)', '+ ' + formatCurrency(cashbackRedeemed), '#28a745');
-                _h += _row('Net with ShipInsure', (hybridNetValue >= 0 ? '+ ' : '− ') + formatCurrency(Math.abs(hybridNetValue)), hybridNetValue >= 0 ? '#28a745' : '#dc3545');
+                if (returnsEnabled)  _h += _row('returns', 'Returns offset', '+ ' + formatCurrency(totalReturnsOffset), '#28a745');
+                if (cashbackEnabled) _h += _row('cashback', 'Cashback (est. redeemed)', '+ ' + formatCurrency(cashbackRedeemed), '#28a745');
+                _h += _row('hNet', 'Net with ShipInsure', (hybridNetValue >= 0 ? '+ ' : '− ') + formatCurrency(Math.abs(hybridNetValue)), hybridNetValue >= 0 ? '#28a745' : '#dc3545');
                 const er = document.getElementById('erBody');
                 if (er) er.innerHTML = _h;
                 // Headline reflects the honest NET, not the old gross figure.
                 { const _h3 = document.querySelector('.result-card.positive .card-header h3'); if (_h3) _h3.textContent = 'With ShipInsure'; }
                 setTxt('extraRevenue', formatCurrency(hybridNetValue));
-                setTxt('erValueSub', 'net of premiums you pay');
+                erTotalKey('hTotal'); setTxt('erValueSub', 'net of premiums you pay');
                 // Hero "Premiums You Keep %" — rescope to the OPT-IN (customer-funded) pool, the
                 // only pool where it applies. (Was gross whole-pool math with the double-counted
                 // rev share.) The merchant-covered slice is a separate cost, shown in the card.
@@ -4206,10 +4206,7 @@
                 // Full Coverage compact already shows Claim/Costs Covered as a strip box — drop the
                 // duplicate row from the green card so it doesn't appear twice.
                 if (_coFull) {
-                    coErBody.querySelectorAll('div').forEach(r => {
-                        const k = (r.querySelector('span') || {}).textContent || '';
-                        if (/costs covered/i.test(k)) r.style.display = 'none';
-                    });
+                    coErBody.querySelectorAll('[data-er="fClaims"],[data-er="fReturns"]').forEach(r => { r.style.display = 'none'; });   // by id: labels can be renamed
                 }
             }
             // Red "current cost" badge — only when Current Cost is shown
@@ -4638,6 +4635,8 @@
 
         // ── Billing Explained / Backend Flow — narrative click-throughs off the calc's live metrics ──
         // Extra Revenue With ShipInsure — optimized single-stack layout, rendered from _bd.
+        // Row ids (data-er) let Custom Build edit each row (cb-layout.js); the total row's id follows the plan type.
+        function erTotalKey(k) { document.querySelectorAll('[data-ertotal]').forEach(e => e.setAttribute('data-er', k)); }
         function renderExtraRevenueCard() {
             const d = _bd; if (!d.ready) return;
             const el = document.getElementById('erBody'); if (!el) return;
@@ -4651,22 +4650,23 @@
             const totalFunded = (d.extraRevenue || 0) - revShare;
             const hasRevShare = (d.revShareP || 0) > 0;
             const funded = [];
-            if (!d.returnsOffsetMode) funded.push({ name: 'Claims Funded', html: `<div class="er-line"><span class="er-k">Claims</span><span class="er-v">${fc(claims)}</span></div>` });
+            if (!d.returnsOffsetMode) funded.push({ name: 'Claims Funded', html: `<div class="er-line" data-er="claims"><span class="er-k" data-erk>Claims</span><span class="er-v" data-erv>${fc(claims)}</span></div>` });
             if (d.returnsEnabled) {
                 const badges = [];
                 if ((d.siCoveredLabels || 0) > 0)   badges.push('labels ' + fc(d.siCoveredLabels));
                 if ((d.siCoveredPlatform || 0) > 0) badges.push((d.returnsProvider ? d.returnsProvider.toLowerCase() : 'portal') + ' ' + fc(d.siCoveredPlatform));
                 const bhtml = badges.length ? `<span class="er-badges">${badges.map(t => `<span class="er-badge">${t}</span>`).join('')}</span>` : '';
-                funded.push({ name: 'Returns Offset', html: `<div class="er-line"><span class="er-k">Returns Offset${bhtml}</span><span class="er-v">${fc(returnsOffset)}</span></div>` });
+                funded.push({ name: 'Returns Offset', html: `<div class="er-line" data-er="returns"><span class="er-k" data-erk>Returns Offset${bhtml}</span><span class="er-v" data-erv>${fc(returnsOffset)}</span></div>` });
             }
-            if (d.cashbackEnabled) funded.push({ name: 'Cashback Rewards', html: `<div class="er-line"><span class="er-k">Cashback Rewards <span class="er-sub">(est. redeemed)</span></span><span class="er-v">${fc(cashback)}</span></div>` });
+            if (d.cashbackEnabled) funded.push({ name: 'Cashback Rewards', html: `<div class="er-line" data-er="cashback"><span class="er-k" data-erk>Cashback Rewards <span class="er-sub">(est. redeemed)</span></span><span class="er-v" data-erv>${fc(cashback)}</span></div>` });
             let html = '';
-            if (hasRevShare) html += `<div class="er-revshare"><span class="er-k">Revenue Share</span><span class="er-v">${fc(revShare)}</span></div>`;
+            if (hasRevShare) html += `<div class="er-revshare" data-er="revshare"><span class="er-k" data-erk>Revenue Share</span><span class="er-v" data-erv>${fc(revShare)}</span></div>`;
             // Only show a TOTAL when 2+ funded lines make it non-redundant.
-            const totalHtml = funded.length >= 2 ? `<span class="er-fh-total">TOTAL = ${fc(totalFunded)}</span>` : '';
-            html += `<div class="er-funded-head"><span class="er-fh-lbl">Funded by Premiums</span>${totalHtml}</div>`;
+            const totalHtml = funded.length >= 2 ? `<span class="er-fh-total" data-erv>TOTAL = ${fc(totalFunded)}</span>` : '';
+            html += `<div class="er-funded-head" data-er="fundedhead"><span class="er-fh-lbl" data-erk>Funded by Premiums</span>${totalHtml}</div>`;
             html += funded.map(f => f.html).join('');
             el.innerHTML = html;
+            erTotalKey('total');
             const sub = document.getElementById('erValueSub');
             // Name the single funded component in the sublabel; "Total Funded" only when 2+.
             const fundedName = funded.length >= 2 ? 'Total Funded' : (funded[0] ? funded[0].name : 'Total Funded');

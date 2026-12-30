@@ -559,6 +559,7 @@
   let _hdrColor = '', _hdrSize = '';
   let _inLblSize = '', _inSize = '';       // merchant input label / input size (S M L XL)
   let _openPill = null;                    // output-strip pill whose style editor is open
+  let _openRow = null;                     // Extra Revenue card row whose editor is open
   let _openEx = null;                      // Additional Inputs: 'section' or a field key whose editor is open
   let _resultsBg = '', _blockGap = '', _embed = '';   // results background, block spacing, rooms / narrow frames
 
@@ -797,6 +798,7 @@
       if ($('baseLink')) $('baseLink').value = proposalBase() + '?' + baseParams;
       if (typeof syncDispCheckbox === 'function') syncDispCheckbox();
       paintPvFeat();   // Preview Returns / Cashback boxes follow what's on in Coverage
+      syncRowPlan();
       refresh(false);
     } catch (err) {}
   });
@@ -1363,11 +1365,11 @@
       g.appendChild(cell('Shadow', segCtl([['', 'Def'], ['none', 'None'], ['soft', 'Soft'], ['strong', 'Strong']], st.shadow || '', v => { set('shadow', v); refresh(true); })));
     }
     wrap.appendChild(g);
-    if (kind !== 'field' && owner.k === 'cards') wrap.appendChild(cardRowsEditor(st));
+    if (kind !== 'field' && owner.k === 'cards') wrap.appendChild(cardRowsEditor(owner));
     if (kind !== 'field' && owner.k === 'hero') wrap.appendChild(heroOptsEditor(st));
     if (kind !== 'field') wrap.insertBefore(themeCtl(owner), g);
     if (kind !== 'field' && (owner.k === 'copylink' || owner.k === 'pdf')) wrap.insertBefore(copyOptsEditor(owner), g);
-    if (kind !== 'field' && DETAIL_KEYS[owner.k]) wrap.insertBefore(detailsEditor(owner), wrap.querySelector('.cb-btn') || null);
+    if (kind !== 'field' && DETAIL_KEYS[owner.k]) wrap.insertBefore(detailsEditor(owner), wrap.querySelector(':scope > .card-rows, :scope > .cb-btn') || null);
     if (kind !== 'field' && owner.k === 'billing') wrap.insertBefore(labelOnlyEditor(owner, '▶ 💳 Billing Explained', 'Button text'), g);
     if (kind !== 'field' && owner.k === 'metrics') wrap.appendChild(pillsEditor(owner));
     const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'cb-btn ghost';
@@ -1548,26 +1550,100 @@
     wrap.appendChild(reset);
     return wrap;
   }
-  const CARD_ROW_LABELS = { value: 'Extra Revenue Value', revshare: 'Revenue Share', funded: 'Funded by Premiums' };
-  function cardRowsEditor(st) {
-    const box = document.createElement('div');
-    box.innerHTML = '<div class="blk-sub" style="margin:8px 0 4px;">Card rows — order &amp; show/hide</div><div class="se-rows"></div>';
+  // Extra Revenue card rows: each row has its own label text, style and show / hide (item.lines), on the
+  // merchant link, the rep calc, Compact and phones. Order (st.rows) is the merchant link's.
+  const ROW_ALTS = {
+    total:      ['(Claims Funded + Revenue Share)', 'Total value back to you', 'Added to your bottom line'],
+    revshare:   ['Revenue Share', 'Your Revenue Share', 'New Revenue / mo'],
+    fundedhead: ['Funded by Premiums', 'Paid for by ShipInsure', 'Covered for You'],
+    claims:     ['Claims', 'Claims Funded', 'Reships & Refunds Covered', 'Lost / Damaged / Stolen'],
+    returns:    ['Returns Offset', 'Returns Covered', 'Return Labels + Portal'],
+    cashback:   ['Cashback Rewards', 'Customer Cashback', 'Loyalty Rewards'],
+  };
+  const ROW_META = SICB.ER_ROWS || [];                     // (an older cached engine has none)
+  const rowMeta = k => ROW_META.find(r => r.k === k) || { k, label: k };
+  const rowName = k => rowMeta(k).name || rowMeta(k).label;
+  const rowPlan = () => ({ full_coverage: 'full', hybrid_coverage: 'hybrid' })[new URLSearchParams(baseParams).get('template')] || 'standard';
+  let _rowPlan = '';                                       // plan type the open row list was drawn for
+  function syncRowPlan() { if (_rowPlan && _rowPlan !== rowPlan() && document.querySelector('#layList .card-rows')) renderLayout(); }
+  const ROW_GROUP = { value: 'total', revshare: 'revshare', funded: 'funded' };   // st.rows key → line key
+  const lineAt = (item, k) => (Array.isArray(item.lines) ? item.lines : []).find(l => l && l.k === k);
+  function lineOf(item, k) {
+    if (!Array.isArray(item.lines)) item.lines = [];
+    let l = lineAt(item, k); if (!l) { l = { k }; item.lines.push(l); }
+    return l;
+  }
+  const lineEdited = l => !!(l && (l.v === false || l.note === false || l.label || (l.style && Object.keys(l.style).length)));
+  function rowHidden(item, k) {
+    const l = lineAt(item, k), gk = Object.keys(ROW_GROUP).find(g => ROW_GROUP[g] === k), r = gk && ((item.style || {}).rows || []).find(x => x.k === gk);
+    return !!((l && l.v === false) || (r && r.v === false));
+  }
+  function toggleRow(item, k) {
+    if (rowHidden(item, k)) {
+      const l = lineAt(item, k), gk = Object.keys(ROW_GROUP).find(g => ROW_GROUP[g] === k), r = gk && ((item.style || {}).rows || []).find(x => x.k === gk);
+      if (l) delete l.v; if (r) r.v = true;
+    } else lineOf(item, k).v = false;
+  }
+  function cardRowsEditor(item) {
+    const st = item.style, plan = _rowPlan = rowPlan();
+    const box = document.createElement('div'); box.className = 'card-rows';
+    box.innerHTML = '<div class="blk-sub" style="margin:10px 0 4px;">Card rows — ✎ label &amp; style · 👁 show / hide' + (plan === 'standard' ? ' · ▲▼ order' : '') + '</div><div class="se-rows"></div>';
     if (!Array.isArray(st.rows)) st.rows = [{ k: 'value', v: true }, { k: 'revshare', v: true }, { k: 'funded', v: true }];
     const rowsEl = box.querySelector('.se-rows');
-    const draw = () => {
-      rowsEl.innerHTML = st.rows.map((r, i) =>
-        '<div class="se-row"><span class="se-row-name">' + (CARD_ROW_LABELS[r.k] || r.k) + '</span>' +
-        '<button type="button" class="lay-mini se-up" ' + (i === 0 ? 'disabled' : '') + '>▲</button>' +
-        '<button type="button" class="lay-mini se-down" ' + (i === st.rows.length - 1 ? 'disabled' : '') + '>▼</button>' +
-        '<button type="button" class="lay-mini se-eye">' + (r.v !== false ? '👁' : '🚫') + '</button></div>').join('');
-      [...rowsEl.querySelectorAll('.se-row')].forEach((rowEl, i) => {
-        rowEl.querySelector('.se-up').addEventListener('click', () => { if (i > 0) { const [m] = st.rows.splice(i, 1); st.rows.splice(i - 1, 0, m); draw(); refresh(true); } });
-        rowEl.querySelector('.se-down').addEventListener('click', () => { if (i < st.rows.length - 1) { const [m] = st.rows.splice(i, 1); st.rows.splice(i + 1, 0, m); draw(); refresh(true); } });
-        rowEl.querySelector('.se-eye').addEventListener('click', () => { st.rows[i].v = st.rows[i].v === false; draw(); refresh(true); });
-      });
+    const add = (k, o) => {                                // o: {hideKey, group index, child}
+      o = o || {};
+      const hk = o.hideKey || k, hid = rowHidden(item, hk), l = lineAt(item, k), sel = _sel && _sel.g === 'r' && _sel.k === k, m = rowMeta(k);
+      const r = document.createElement('div'); r.className = 'se-row card-row' + (sel ? ' sel' : ''); r.dataset.k = k;
+      r.style.cssText = (o.child ? 'margin-left:14px;' : '') + (sel ? 'border-color:var(--accent);background:#f4f5ff;' : '');
+      r.innerHTML = '<span class="se-row-name" style="cursor:pointer;' + (hid || o.dim ? 'color:#b0b6c6;' : '') + (hid ? 'text-decoration:line-through;' : '') + '">' + String((l && l.label) || rowName(k)).replace(/</g, '&lt;') +
+        (m.when ? ' <span style="font-weight:600;color:var(--muted);">· with ' + m.when + '</span>' : '') + (lineEdited(l) ? ' <span style="color:var(--accent);">●</span>' : '') + '</span>' +
+        (o.i != null ? '<button type="button" class="lay-mini se-up" title="Move up" ' + (o.i === 0 ? 'disabled' : '') + '>▲</button><button type="button" class="lay-mini se-down" title="Move down" ' + (o.i === st.rows.length - 1 ? 'disabled' : '') + '>▼</button>' : '') +
+        '<button type="button" class="lay-mini cr-ed" title="Label &amp; style">✎</button><button type="button" class="lay-mini se-eye" title="' + (hid ? 'Show' : 'Hide') + (hk === 'funded' ? ' the whole group' : '') + '">' + (hid ? '🚫' : '👁') + '</button>';
+      const move = d => { const j = o.i + d; if (j < 0 || j >= st.rows.length) return; const [x] = st.rows.splice(o.i, 1); st.rows.splice(j, 0, x); renderLayout(); refresh(true); };
+      if (o.i != null) { r.querySelector('.se-up').addEventListener('click', () => move(-1)); r.querySelector('.se-down').addEventListener('click', () => move(1)); }
+      r.querySelector('.se-row-name').addEventListener('click', () => select('r', k, false));
+      r.querySelector('.cr-ed').addEventListener('click', () => { _openRow = _openRow === k ? null : k; select('r', k, false); });
+      r.querySelector('.se-eye').addEventListener('click', () => { toggleRow(item, hk); renderLayout(); refresh(true); });
+      rowsEl.appendChild(r);
+      if (_openRow === k) rowsEl.appendChild(buildRowEditor(item, k));
     };
-    draw();
+    if (plan === 'standard') {
+      st.rows.forEach((r, i) => {
+        if (r.k !== 'funded') { add(ROW_GROUP[r.k] || r.k, { i }); return; }
+        add('fundedhead', { i, hideKey: 'funded' });
+        const dim = rowHidden(item, 'funded');
+        ['claims', 'returns', 'cashback'].forEach(k => add(k, { child: true, dim }));
+      });
+    } else ROW_META.filter(r => r.plan.split(' ').includes(plan)).forEach(r => add(r.k));
+    const h = document.createElement('div'); h.className = 'hint'; h.style.marginTop = '4px';
+    h.textContent = (plan === 'standard' ? 'Order applies on the merchant link; everything else also applies on the rep calc, Compact and phones.' : 'These are the rows of this ' + (plan === 'full' ? 'Full' : 'Hybrid') + ' Coverage plan.') +
+      ' A row\'s own style beats the Row label / Row value settings above. Returns and Cashback rows show when those are on.';
+    box.appendChild(h);
     return box;
+  }
+  function buildRowEditor(item, k) {
+    const m = rowMeta(k), l = lineOf(item, k), st = l.style || (l.style = {});
+    const set = (key, v) => { if (v === undefined || v === '') delete st[key]; else st[key] = v; };
+    const SZ = [['s', 'S'], ['', 'M'], ['l', 'L'], ['xl', 'XL']];
+    const wrap = document.createElement('div'); wrap.className = 'blk-edit'; wrap.style.margin = '0 0 4px';
+    const g = document.createElement('div'); g.className = 'mini-grid';
+    const total = /otal$/.test(k);
+    g.appendChild(cell(total ? 'Small text beside the total' : 'Label text', textCtl(l.label, m.label, v => { if (v) l.label = v; else delete l.label; }, ROW_ALTS[k]), true));
+    if (k === 'returns' || k === 'cashback') g.appendChild(cell('Small note beside it', segCtl([['1', 'Show'], ['0', 'Hide']], l.note === false ? '0' : '1', v => { if (v === '0') l.note = false; else delete l.note; refresh(true); }), true));
+    g.appendChild(cell('Label colour', colorCtl(() => st.labelColor, v => set('labelColor', v), '#26304f')));
+    g.appendChild(cell('Label size', segCtl(SZ, st.labelSize || '', v => { set('labelSize', v); refresh(true); })));
+    g.appendChild(cell('Label font', fontSelect(st.labelFont, v => { set('labelFont', v); refresh(true); })));
+    g.appendChild(cell('Row background', colorCtl(() => st.bg, v => set('bg', v), '#ffffff')));
+    g.appendChild(cell('Value colour', colorCtl(() => st.valueColor, v => set('valueColor', v), '#1f9d63')));
+    g.appendChild(cell('Value size', segCtl(SZ, st.valueSize || '', v => { set('valueSize', v); refresh(true); })));
+    g.appendChild(cell('Value font', fontSelect(st.valueFont, v => { set('valueFont', v); refresh(true); })));
+    wrap.appendChild(g);
+    const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'cb-btn ghost';
+    reset.style.cssText = 'background:#f4f5fb;color:var(--muted);border:1px solid var(--line);';
+    reset.textContent = 'Reset row';
+    reset.addEventListener('click', () => { item.lines = item.lines.filter(x => x !== l); renderLayout(); refresh(true); });
+    wrap.appendChild(reset);
+    return wrap;
   }
   // Copy Link / Download PNG buttons: where they sit + their text. No place = the default spot
   // (the rep calc's top strip, after View; the merchant link has no top strip, so its inputs column).
@@ -1741,7 +1817,7 @@
       const row = document.createElement('div');
       row.className = 'lay-item' + (item.v === false ? ' hidden' : '') + (blk ? ' is-block' : '') + (_sel && _sel.g === 'b' && _sel.k === item.k ? ' sel' : '');
       row.dataset.k = item.k;
-      const styled = blk ? false : !!(item.style && Object.keys(item.style).some(k => !['rows', 'subHidden', 'perPremium'].includes(k)));
+      const styled = blk ? false : !!(item.style && Object.keys(item.style).some(k => !['rows', 'subHidden', 'perPremium'].includes(k))) || (!blk && Array.isArray(item.lines) && item.lines.some(lineEdited));
       const where = ((item.k === 'copylink' || item.k === 'pdf') ? ' <span style="font-weight:600;color:var(--muted);">· ' + (item.place === 'results' ? 'results' : item.place === 'inputs' || !(PANEL && _canvas === 'calc') ? 'inputs' : 'top bar') + '</span>' : '') +
         (item.k === 'banner' ? ' <span style="font-weight:600;color:var(--muted);">· ' + (!$('bannerUrl').value.trim() ? 'no image' : ({ top: 'top of page', header: 'header', inputs: 'header' })[item.place] || 'results') + '</span>' : '') +
         (item.theme ? ' <span title="' + (item.theme === 'liquid' ? 'Liquid glass' : 'Frosted glass') + '" style="font-size:.62rem;font-weight:800;padding:1px 5px;border-radius:5px;' + (item.theme === 'liquid' ? 'background:#151831;color:#c9b8ff;' : 'background:#eef1ff;color:#4a5fc1;border:1px solid #d5d9f0;') + '">' + (item.theme === 'liquid' ? 'LIQ' : 'FRO') + '</span>' : '');
@@ -1781,15 +1857,17 @@
   function select(g, k, fromCanvas, openStyle) {
     _sel = { g, k };
     if (g === 'm') { _openSec = 'metrics'; if (openStyle) _openPill = k; }
+    if (g === 'r') { _openSec = 'cards'; if (openStyle) _openRow = k; }
     if (openStyle) { if (g === 'f') _openFld = k; else if (g === 'x') _openEx = k; else if (g === 'b') { if (blockById(k)) _openBlk = k; else _openSec = k; } }
     const sec = g === 'f' || g === 'p' || g === 'x' ? $('secInputs') : $('secLayout');
     if (sec && !sec.open) sec.open = true;
     renderLists();
     const pillName = g === 'm' ? ((SICB.PILLS.find(x => x.k === k) || {}).label || k) : '';
-    const pv = $('pvSel'); if (pv) pv.textContent = '● ' + (g === 'x' ? (k === 'section' ? 'Additional Inputs' : k === 'rsection' ? 'Returns inputs' : fieldLabel(k)) : g === 'f' ? fieldLabel(k) : g === 'p' ? 'Inputs column' : g === 'm' ? 'Pill · ' + pillName : blockLabel(k));
+    const pv = $('pvSel'); if (pv) pv.textContent = '● ' + (g === 'x' ? (k === 'section' ? 'Additional Inputs' : k === 'rsection' ? 'Returns inputs' : fieldLabel(k)) : g === 'f' ? fieldLabel(k) : g === 'p' ? 'Inputs column' : g === 'm' ? 'Pill · ' + pillName : g === 'r' ? 'Row · ' + rowName(k) : blockLabel(k));
     if (fromCanvas) {
       const lid = '#' + IN_GROUPS[groupOfKey(k)].list;
       const row = g === 'x' ? (k === 'section' || k === 'rsection' ? document.querySelector(lid + ' .lay-item.pinned') : document.querySelector(lid + ' .lay-item[data-k="' + k + '"]'))
+        : g === 'r' ? document.querySelector('#layList .card-row[data-k="' + k + '"]')
         : g === 'm' ? document.querySelector('#layList .pill-row[data-k="' + k + '"]')
         : document.querySelector((g === 'f' ? '#fldList' : '#layList') + ' .lay-item' + (g === 'p' ? '.pinned' : '[data-k="' + k + '"]'));
       if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -1827,9 +1905,9 @@
     const cur = histSnap(); if (cur && cur !== HIST[_hIdx]) { HIST.splice(_hIdx + 1); HIST.push(cur); _hIdx = HIST.length - 1; }
     const j = _hIdx + step; if (j < 0 || j >= HIST.length) return;
     _hIdx = j; _hLock = true;
-    const keepSel = _sel, keepOpen = [_openSec, _openBlk, _openFld, _openPill, _openEx];
+    const keepSel = _sel, keepOpen = [_openSec, _openBlk, _openFld, _openPill, _openEx, _openRow];
     try { cbRestore(JSON.parse(HIST[j]), true); } finally { _hLock = false; }
-    _sel = keepSel; [_openSec, _openBlk, _openFld, _openPill, _openEx] = keepOpen; renderLists(); syncEdit();
+    _sel = keepSel; [_openSec, _openBlk, _openFld, _openPill, _openEx, _openRow] = keepOpen; renderLists(); syncEdit();
     paintHist();
   }
   function paintHist() {
@@ -1887,6 +1965,12 @@
         else { const f = ex.fields.find(x => x.k === d.k); if (f) f.v = f.v === false; }
         select('x', d.k, true); refresh(true);
       } else if (d.op === 'select') select('x', d.k, true, !!d.style);
+      return;
+    }
+    if (d.g === 'r') {                                   // Extra Revenue card row
+      const c = layout.find(x => x.k === 'cards'); if (!c) return;
+      if (d.op === 'toggle') { toggleRow(c, d.k); select('r', d.k, true); refresh(true); }
+      else if (d.op === 'select') select('r', d.k, true, !!d.style);
       return;
     }
     if (d.g === 'm') {                                   // output-strip pill
@@ -2013,6 +2097,7 @@
       _cbCloudId = null;
     }
     syncDispCheckbox();
+    syncRowPlan();
     refresh(true);
   }
   $('loadBase').addEventListener('click', loadBase);
@@ -2097,7 +2182,7 @@
       || ['returns'].some(gk => { const r = inputsCfg[gk]; return !!(r && (r.v === false || r.label || r.ordered || (r.style && Object.keys(r.style).length) || r.fields.some(f => f.v === false || f.label || (f.style && Object.keys(f.style).length)))); })
       || !!(inputsCfg.extras && (inputsCfg.extras.v === false || inputsCfg.extras.label || inputsCfg.extras.open || inputsCfg.extras.ordered || (inputsCfg.extras.style && Object.keys(inputsCfg.extras.style).length)
         || inputsCfg.extras.fields.some(f => f.v === false || f.label || (f.style && Object.keys(f.style).length))))
-      || (Array.isArray(layout) && layout.some(l => l.style || l.w || l.v === false || l.place || l.label || l.useCompact || l.theme || (l.pills && l.pills.length)))
+      || (Array.isArray(layout) && layout.some(l => l.style || l.w || l.v === false || l.place || l.label || l.useCompact || l.theme || (l.pills && l.pills.length) || (Array.isArray(l.lines) && l.lines.some(lineEdited))))
       || blocks.length > 0;
   }
   // Shared by ☁ Cloud Save and by Copy Custom Link (when a logo image is embedded):
@@ -2273,7 +2358,7 @@
     // Builds saved before blocks/inputs existed open with today's defaults (nothing lost).
     if (snap.layout) layout = SICB.normLayout(JSON.parse(JSON.stringify(snap.layout)), blocks);
     inputsCfg = SICB.normInputs(snap.inputs ? JSON.parse(JSON.stringify(snap.inputs)) : null);
-    _openSec = null; _openBlk = null; _openFld = null; _openPill = null; _openEx = null; _sel = null;
+    _openSec = null; _openBlk = null; _openFld = null; _openPill = null; _openEx = null; _openRow = null; _sel = null;
     if (snap.display && typeof snap.display === 'object') { $('phoneMode').value = snap.display.phone === 'keep' ? 'keep' : ''; _embed = snap.display.embed === 'reflow' ? 'reflow' : ''; }
     syncLayoutWide();
     if (includeBranding && snap.branding) {
